@@ -39,15 +39,26 @@ export default function DemoBlog({ locale }) {
   });
   const [selectedId, setSelectedId] = useState(() => posts[0]?.id || null);
   const [filter, setFilter] = useState("all");
+  const [confirmId, setConfirmId] = useState(null);
+  const [saved, setSaved] = useState(true);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(posts)); } catch { /* ignore */ }
   }, [posts]);
 
+  // The save indicator reflects a real write, not a decorative label.
+  useEffect(() => {
+    if (saved) return undefined;
+    const id = window.setTimeout(() => setSaved(true), 700);
+    return () => window.clearTimeout(id);
+  }, [saved]);
+
   const selected = posts.find((p) => p.id === selectedId);
   const filtered = filter === "all" ? posts : posts.filter((p) => p.status === filter);
   const update = (patch) => {
-    if (selected) setPosts((arr) => arr.map((p) => (p.id === selected.id ? { ...p, ...patch, updated: Date.now() } : p)));
+    if (!selected) return;
+    setSaved(false);
+    setPosts((arr) => arr.map((p) => (p.id === selected.id ? { ...p, ...patch, updated: Date.now() } : p)));
   };
   const add = () => {
     const id = "p" + Math.random().toString(36).slice(2, 7);
@@ -56,7 +67,8 @@ export default function DemoBlog({ locale }) {
   };
   const remove = (id) => {
     setPosts((arr) => arr.filter((p) => p.id !== id));
-    if (selectedId === id) setSelectedId(posts[0]?.id || null);
+    if (selectedId === id) setSelectedId(posts.find((p) => p.id !== id)?.id || null);
+    setConfirmId(null);
   };
   const fLabel = {
     all: locale === "es" ? "Todos" : "All",
@@ -73,7 +85,6 @@ export default function DemoBlog({ locale }) {
             <div className="at-kicker">The Atelier Review</div>
             <h1 className="at-title">Editorial Desk</h1>
           </div>
-          <div className="at-issue">No. {String(posts.length).padStart(2, "0")}<br />MMXXVI</div>
         </div>
 
         <div className="at-grid">
@@ -87,20 +98,49 @@ export default function DemoBlog({ locale }) {
                 <button key={f} className={"at-filter" + (filter === f ? " is-on" : "")} onClick={() => setFilter(f)}>{fLabel[f]}</button>
               ))}
             </div>
-            {filtered.map((p, i) => (
-              <div key={p.id} className={"at-entry" + (selectedId === p.id ? " is-sel" : "")} onClick={() => setSelectedId(p.id)}>
-                <span className="at-entry__n">{String(i + 1).padStart(2, "0")}</span>
-                <div>
-                  <div className="at-entry__t">{p.title}</div>
-                  <div className="at-entry__meta">
-                    {p.status === "published" ? (locale === "es" ? "Publicado" : "Published") : (locale === "es" ? "Borrador" : "Draft")} · {fmtAgo(p.updated, locale)}
-                  </div>
-                </div>
-                <button className="at-entry__x" onClick={(e) => { e.stopPropagation(); remove(p.id); }} aria-label="Delete">×</button>
+            {filtered.map((p) => (
+              <div key={p.id} className={"at-entry" + (selectedId === p.id ? " is-sel" : "")}>
+                <button type="button" className="at-entry__open" onClick={() => setSelectedId(p.id)} aria-current={selectedId === p.id ? "true" : undefined}>
+                  <span className="at-entry__t">{p.title}</span>
+                  <span className="at-entry__meta">
+                    <span className={"at-status" + (p.status === "published" ? " is-pub" : "")}>
+                      {p.status === "published" ? (locale === "es" ? "Publicado" : "Published") : (locale === "es" ? "Borrador" : "Draft")}
+                    </span>
+                    {fmtAgo(p.updated, locale)}
+                  </span>
+                </button>
+                {confirmId === p.id ? (
+                  <span className="at-confirm">
+                    <button type="button" className="at-confirm__yes" onClick={() => remove(p.id)}>
+                      {locale === "es" ? "Eliminar" : "Delete"}
+                    </button>
+                    <button type="button" className="at-confirm__no" onClick={() => setConfirmId(null)}>
+                      {locale === "es" ? "Cancelar" : "Cancel"}
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="at-entry__x"
+                    onClick={() => setConfirmId(p.id)}
+                    aria-label={locale === "es" ? `Eliminar «${p.title}»` : `Delete “${p.title}”`}
+                  >
+                    ×
+                  </button>
+                )}
               </div>
             ))}
             {filtered.length === 0 && (
-              <div className="at-entry__meta" style={{ paddingTop: 14 }}>{locale === "es" ? "Sin entradas." : "No entries."}</div>
+              <div className="at-empty">
+                <p className="at-empty__t">
+                  {filter === "all"
+                    ? (locale === "es" ? "Todavía no hay entradas." : "No entries yet.")
+                    : (locale === "es" ? "Ninguna entrada en este estado." : "No entries in this state.")}
+                </p>
+                <button type="button" className="at-newbtn" onClick={add}>
+                  + {locale === "es" ? "Escribir la primera" : "Write the first one"}
+                </button>
+              </div>
             )}
           </aside>
 
@@ -122,17 +162,24 @@ export default function DemoBlog({ locale }) {
                   onChange={(e) => update({ title: e.target.value })}
                   placeholder={locale === "es" ? "Título del artículo" : "Article title"}
                 />
-                <div className="at-rule-orn"><span className="ln" /><span className="dot">✦</span><span className="ln" /></div>
                 <textarea
                   className="at-bodyfield"
                   value={selected.body}
                   onChange={(e) => update({ body: e.target.value })}
                   placeholder={locale === "es" ? "Comienza a escribir tu historia…" : "Begin writing your story…"}
                 />
-                <div className="at-foot">{locale === "es" ? "Guardado automáticamente · almacenamiento local" : "Auto-saved · local storage"}</div>
+                <div className="at-foot" aria-live="polite">
+                  {saved
+                    ? (locale === "es" ? `Guardado en tu navegador · ${fmtAgo(selected.updated, locale)}` : `Saved in your browser · ${fmtAgo(selected.updated, locale)}`)
+                    : (locale === "es" ? "Guardando…" : "Saving…")}
+                </div>
               </>
             ) : (
-              <div className="at-byline">{locale === "es" ? "Selecciona una entrada del índice." : "Select an entry from the contents."}</div>
+              <div className="at-empty at-empty--editor">
+                <p className="at-empty__t">{locale === "es" ? "No hay ninguna entrada abierta." : "No entry is open."}</p>
+                <p className="at-empty__b">{locale === "es" ? "Elige una del índice o empieza una nueva." : "Pick one from the contents or start a new one."}</p>
+                <button type="button" className="at-newbtn" onClick={add}>+ {locale === "es" ? "Nueva entrada" : "New entry"}</button>
+              </div>
             )}
           </section>
         </div>

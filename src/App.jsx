@@ -4,7 +4,7 @@ import AppRoutes from "./app/routes/AppRoutes.jsx";
 import { useLocaleState } from "./app/hooks/useLocaleState.js";
 import { useThemeState } from "./app/hooks/useThemeState.js";
 import { useTweaks } from "./app/hooks/useTweaks.js";
-import OpsBackground from "./components/background/OpsBackground.jsx";
+import FlowPaths from "./components/background/FlowPaths.jsx";
 import Navbar from "./components/Navbar.jsx";
 import Footer from "./components/Footer.jsx";
 import TweaksPanel from "./components/TweaksPanel.jsx";
@@ -22,7 +22,7 @@ export default function App() {
 
   return (
     <>
-      <OpsBackground />
+      <FlowPaths />
       <div className="shell">
         <Navbar theme={theme} setTheme={setTheme} locale={locale} setLocale={setLocale} />
 

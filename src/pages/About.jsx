@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import { CONTENT } from "../content/site.js";
-import { useNav } from "../app/useNav.js";
+import { getPath } from "../app/paths.js";
 import PageHead from "../components/ui/PageHead.jsx";
-import Crosshair from "../components/ui/Crosshair.jsx";
 import aboutPhoto from "../assets/brand/about-photo.jpg";
 
 export default function About({ locale }) {
   const c = CONTENT.about[locale] ?? CONTENT.about.es;
-  const go = useNav(locale);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -23,11 +22,19 @@ export default function About({ locale }) {
 
       <section className="about-grid">
         <div className="photo photo--filled">
-          <img className="photo__img" src={aboutPhoto} alt={c.title} loading="lazy" />
-          <div className="photo__crosshair">
-            <Crosshair className="x-tl" /><Crosshair className="x-tr" />
-            <Crosshair className="x-bl" /><Crosshair className="x-br" />
-          </div>
+          <img
+            className="photo__img"
+            src={aboutPhoto}
+            alt={
+              locale === "es"
+                ? "Retrato de Jose, alias Sela, el desarrollador detrás de Kora by Sela."
+                : "Portrait of Jose, aka Sela, the developer behind Kora by Sela."
+            }
+            width="1100"
+            height="1375"
+            loading="lazy"
+            decoding="async"
+          />
         </div>
 
         <div className="about-text">
@@ -43,19 +50,15 @@ export default function About({ locale }) {
       </section>
 
       <section>
-        <div className="section-rule">
-          <span className="eyebrow">// {c.workTitle}</span>
-          <span className="line" />
-          <span className="eyebrow">
-            {String(c.bullets.length).padStart(2, "0")} {locale === "es" ? "PRINCIPIOS" : "PRINCIPLES"}
-          </span>
-        </div>
-        <div className="numlist">
+        <h2 className="section__title display">{c.workTitle}</h2>
+        <div className="whyrows">
           {c.bullets.map((b, i) => (
-            <div className="numlist__item" key={i}>
-              <span className="numlist__n">[ {String(i + 1).padStart(2, "0")} ]</span>
-              <span className="numlist__t">{b}</span>
-            </div>
+            <article className="whyrow whyrow--compact" key={b}>
+              <div className="whyrow__n display">{String(i + 1).padStart(2, "0")}</div>
+              <div className="whyrow__main">
+                <p className="whyrow__b">{b}</p>
+              </div>
+            </article>
           ))}
         </div>
       </section>
@@ -72,9 +75,9 @@ export default function About({ locale }) {
           </div>
           <p style={{ color: "var(--ink-2)", marginTop: 8 }}>{c.ctaText}</p>
         </div>
-        <button type="button" className="btn btn--solid" onClick={() => go("contact")}>
+        <Link className="btn btn--solid" to={getPath("contact", locale)}>
           {c.ctaBtn} <span className="arrow">→</span>
-        </button>
+        </Link>
       </section>
 
       {open && createPortal(

@@ -1,13 +1,17 @@
 import { Suspense, createElement, lazy } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
-import About from "../../pages/About.jsx";
-import CaseContaGo from "../../pages/CaseContaGO.jsx";
-import CaseFares from "../../pages/CaseFares.jsx";
-import Contact from "../../pages/Contact.jsx";
+import { Route, Routes } from "react-router-dom";
 import Home from "../../pages/Home.jsx";
-import Projects from "../../pages/Projects.jsx";
-import { ROUTE_PATHS } from "../paths.js";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.jsx";
+import Seo from "../../components/Seo.jsx";
+import { ROUTE_PATHS, isDemoPath } from "../paths.js";
 
+// Everything below the landing page is split out of the initial bundle.
+const NotFound = lazy(() => import("../../pages/NotFound.jsx"));
+const About = lazy(() => import("../../pages/About.jsx"));
+const CaseContaGo = lazy(() => import("../../pages/CaseContaGO.jsx"));
+const CaseFares = lazy(() => import("../../pages/CaseFares.jsx"));
+const Contact = lazy(() => import("../../pages/Contact.jsx"));
+const Projects = lazy(() => import("../../pages/Projects.jsx"));
 const DemoAutomation = lazy(() => import("../../pages/demos/DemoAutomation.jsx"));
 const DemoBlog = lazy(() => import("../../pages/demos/DemoBlog.jsx"));
 const DemoBlogPost = lazy(() => import("../../pages/demos/DemoBlogPost.jsx"));
@@ -23,34 +27,59 @@ function localizedPaths(routeKey) {
 }
 
 const ROUTE_DEFINITIONS = [
-  { paths: localizedPaths("home"), Component: Home },
-  { paths: localizedPaths("projects"), Component: Projects },
-  { paths: localizedPaths("about"), Component: About },
-  { paths: localizedPaths("contact"), Component: Contact },
-  { paths: localizedPaths("caseFares"), Component: CaseFares },
-  { paths: localizedPaths("caseContaGo"), Component: CaseContaGo },
-  { paths: localizedPaths("demos"), Component: DemoHub },
-  { paths: localizedPaths("demoBlog"), Component: DemoBlog },
-  { paths: localizedPaths("demoBlogPost"), Component: DemoBlogPost },
-  { paths: localizedPaths("demoLogin"), Component: DemoLogin },
-  { paths: localizedPaths("demoDashboard"), Component: DemoDashboard },
-  { paths: localizedPaths("demoAutomation"), Component: DemoAutomation },
+  { key: "home", Component: Home },
+  { key: "projects", Component: Projects },
+  { key: "about", Component: About },
+  { key: "contact", Component: Contact },
+  { key: "caseFares", Component: CaseFares },
+  { key: "caseContaGo", Component: CaseContaGo },
+  { key: "demos", Component: DemoHub },
+  { key: "demoBlog", Component: DemoBlog },
+  { key: "demoBlogPost", Component: DemoBlogPost },
+  { key: "demoLogin", Component: DemoLogin },
+  { key: "demoDashboard", Component: DemoDashboard },
+  { key: "demoAutomation", Component: DemoAutomation },
 ];
+
+// One frame per route: head metadata, the visible breadcrumb trail and the page.
+// Demo sandboxes render full-bleed skins with their own back link, so they get
+// structured-data breadcrumbs without the visible trail on top.
+function RouteFrame({ routeKey, locale, path, Component }) {
+  const showCrumbs = !path || !isDemoPath(path) || routeKey === "demos";
+
+  return (
+    <>
+      <Seo routeKey={routeKey} locale={locale} pathname={path} />
+      {showCrumbs ? <Breadcrumbs routeKey={routeKey} locale={locale} /> : null}
+      <Suspense fallback={null}>{createElement(Component, { locale })}</Suspense>
+    </>
+  );
+}
 
 // Centralized route map to keep App.jsx small and simplify future route additions.
 export default function AppRoutes({ locale, location }) {
   return (
     <Routes location={location}>
-      {ROUTE_DEFINITIONS.flatMap(({ paths, Component: RouteComponent }) =>
-        paths.map((path) => (
+      {ROUTE_DEFINITIONS.flatMap(({ key, Component }) =>
+        localizedPaths(key).map((path) => (
           <Route
             key={`${path}:${locale}`}
             path={path}
-            element={<Suspense fallback={null}>{createElement(RouteComponent, { locale })}</Suspense>}
+            element={<RouteFrame routeKey={key} locale={locale} path={path} Component={Component} />}
           />
         )),
       )}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route
+        path="*"
+        element={
+          <RouteFrame
+            routeKey="notFound"
+            locale={locale}
+            path={location?.pathname}
+            Component={NotFound}
+          />
+        }
+      />
     </Routes>
   );
 }

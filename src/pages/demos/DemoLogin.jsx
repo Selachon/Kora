@@ -1,122 +1,226 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import DemoReturn from "../../components/demo/DemoReturn.jsx";
 
-/* DEMO 2 · AUTH — skin "Aurora" (bright modern SaaS) */
+/* DEMO · ROLE-BASED ACCESS — "Aurora ID".
+
+   The point of this demo is what the role does after sign-in, so the form is
+   built to production standards (labels, helper text, inline validation, a
+   reveal toggle, a pending state) and the console behind it shows exactly
+   which surfaces each role may open. */
+
+const STORAGE_KEY = "kora.demo.auth";
+
+const ACCOUNTS = {
+  "admin@korabysela.dev": { pw: "kora-admin-2026", role: "admin", name: "Sela", initials: "S" },
+  "user@korabysela.dev": { pw: "kora-user-2026", role: "user", name: "Demo User", initials: "D" },
+};
+
 export default function DemoLogin({ locale }) {
-  const STORAGE_KEY = "kora.demo.auth";
-  const ACCOUNTS = {
-    "admin@korabysela.dev": { pw: "kora-admin-2026", role: "admin", name: "Sela", initials: "S" },
-    "user@korabysela.dev": { pw: "kora-user-2026", role: "user", name: "Demo User", initials: "D" },
-  };
+  const t = (es, en) => (locale === "es" ? es : en);
+  const fieldId = useId();
 
   const [session, setSession] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; }
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    } catch {
+      return null;
+    }
   });
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
-  const [err, setErr] = useState(null);
+  const [reveal, setReveal] = useState(false);
+  const [error, setError] = useState(null);
+  const [pending, setPending] = useState(false);
+  const timer = useRef(null);
 
   useEffect(() => {
     try {
       if (session) localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
       else localStorage.removeItem(STORAGE_KEY);
-    } catch { /* ignore */ }
+    } catch {
+      /* storage can be unavailable; the demo still works in memory */
+    }
   }, [session]);
 
-  const submit = (e) => {
-    e.preventDefault();
-    const acct = ACCOUNTS[email.trim().toLowerCase()];
-    if (!acct || acct.pw !== pw) {
-      setErr(locale === "es" ? "Credenciales inválidas." : "Invalid credentials.");
-      return;
-    }
-    setSession({ email: email.trim().toLowerCase(), role: acct.role, name: acct.name, initials: acct.initials });
-    setErr(null);
-    setEmail("");
-    setPw("");
-  };
-  const fill = (e) => { setEmail(e); setPw(ACCOUNTS[e].pw); setErr(null); };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const TILES = [
-    { t: locale === "es" ? "Mi perfil" : "My profile", d: locale === "es" ? "Datos de tu cuenta." : "Your account details.", ic: "◓", c: "#5B4BE8", admin: false },
-    { t: locale === "es" ? "Mis tareas" : "My tasks", d: locale === "es" ? "Trabajo asignado." : "Assigned work.", ic: "✓", c: "#0E9F6E", admin: false },
-    { t: locale === "es" ? "Soporte" : "Support", d: locale === "es" ? "Centro de ayuda." : "Help center.", ic: "◍", c: "#0EA5E9", admin: false },
-    { t: locale === "es" ? "Administración" : "Administration", d: locale === "es" ? "Gestión de usuarios." : "User management.", ic: "⚙", c: "#9333EA", admin: true },
-    { t: locale === "es" ? "Configuración" : "Configuration", d: locale === "es" ? "Ajustes del sistema." : "System settings.", ic: "▤", c: "#E11D48", admin: true },
-    { t: locale === "es" ? "Logs del sistema" : "System logs", d: locale === "es" ? "Auditoría completa." : "Full audit trail.", ic: "≣", c: "#F59E0B", admin: true },
+  const submit = (event) => {
+    event.preventDefault();
+    setError(null);
+    setPending(true);
+
+    // A real sign-in is never instant; the pending state is part of the design.
+    timer.current = window.setTimeout(() => {
+      const account = ACCOUNTS[email.trim().toLowerCase()];
+      setPending(false);
+
+      if (!account || account.pw !== pw) {
+        setError(t("Ese correo y contraseña no coinciden con ninguna cuenta demo.", "That email and password do not match any demo account."));
+        return;
+      }
+
+      setSession({ email: email.trim().toLowerCase(), role: account.role, name: account.name, initials: account.initials });
+      setEmail("");
+      setPw("");
+    }, 620);
+  };
+
+  const fill = (address) => {
+    setEmail(address);
+    setPw(ACCOUNTS[address].pw);
+    setError(null);
+  };
+
+  const SURFACES = [
+    { id: "profile", es: "Mi perfil", en: "My profile", dEs: "Datos de la cuenta y preferencias.", dEn: "Account details and preferences.", admin: false },
+    { id: "tasks", es: "Mis tareas", en: "My tasks", dEs: "El trabajo asignado a esta persona.", dEn: "Work assigned to this person.", admin: false },
+    { id: "support", es: "Soporte", en: "Support", dEs: "Tickets abiertos y centro de ayuda.", dEn: "Open tickets and help centre.", admin: false },
+    { id: "users", es: "Usuarios", en: "Users", dEs: "Altas, bajas y asignación de roles.", dEn: "Onboarding, offboarding and role assignment.", admin: true },
+    { id: "settings", es: "Configuración", en: "Settings", dEs: "Parámetros globales del sistema.", dEn: "System-wide settings.", admin: true },
+    { id: "audit", es: "Auditoría", en: "Audit log", dEs: "Quién hizo qué y cuándo.", dEn: "Who did what, and when.", admin: true },
   ];
+
+  if (session) {
+    const isAdmin = session.role === "admin";
+    const allowed = SURFACES.filter((s) => !s.admin || isAdmin).length;
+
+    return (
+      <div className="page-demo fade-in">
+        <DemoReturn locale={locale} n="02" name={t("ACCESO POR ROLES", "ROLE ACCESS")} styleName="Aurora ID" />
+        <div className="skin-aurora">
+          <header className="au-bar">
+            <div className="au-who">
+              <span className="au-avatar" aria-hidden="true">{session.initials}</span>
+              <span>
+                <span className="au-who__n">{session.name}</span>
+                <span className="au-who__e">{session.email}</span>
+              </span>
+            </div>
+            <div className="au-bar__right">
+              <span className={`au-role${isAdmin ? " is-admin" : ""}`}>
+                {isAdmin ? t("Administrador", "Administrator") : t("Usuario", "User")}
+              </span>
+              <button type="button" className="au-btn au-btn--ghost" onClick={() => setSession(null)}>
+                {t("Cerrar sesión", "Sign out")}
+              </button>
+            </div>
+          </header>
+
+          <div className="au-console">
+            <div className="au-console__head">
+              <h1 className="au-console__t">{t("Espacio de trabajo", "Workspace")}</h1>
+              <p className="au-console__sub">
+                {t(
+                  `Este rol puede abrir ${allowed} de ${SURFACES.length} secciones.`,
+                  `This role can open ${allowed} of ${SURFACES.length} sections.`,
+                )}
+              </p>
+            </div>
+
+            <ul className="au-surfaces">
+              {SURFACES.map((surface) => {
+                const open = !surface.admin || isAdmin;
+                return (
+                  <li key={surface.id} className={`au-surface${open ? "" : " is-locked"}`}>
+                    <div className="au-surface__head">
+                      <h2 className="au-surface__t">{locale === "es" ? surface.es : surface.en}</h2>
+                      <span className={`au-tag${open ? " is-open" : ""}`}>
+                        {open ? t("Disponible", "Available") : t("Solo administrador", "Administrator only")}
+                      </span>
+                    </div>
+                    <p className="au-surface__d">{locale === "es" ? surface.dEs : surface.dEn}</p>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <p className="au-foot">
+              {t(
+                "El rol se resuelve en el servidor en un sistema real. Aquí vive en tu navegador y se borra al cerrar sesión.",
+                "In a real system the role is resolved server-side. Here it lives in your browser and clears on sign-out.",
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-demo fade-in">
-      <DemoReturn locale={locale} n="02" name={locale === "es" ? "AUTH POR ROLES" : "ROLE AUTH"} styleName="Aurora — SaaS" />
+      <DemoReturn locale={locale} n="02" name={t("ACCESO POR ROLES", "ROLE ACCESS")} styleName="Aurora ID" />
       <div className="skin-aurora">
-        <div className="au-shell">
-          {!session ? (
-            <div className="au-login">
-              <form className="au-card" onSubmit={submit}>
-                <div className="au-eyebrow">Aurora ID</div>
-                <h2 className="au-h">{locale === "es" ? "Bienvenido de vuelta" : "Welcome back"}</h2>
-                <p className="au-sub">{locale === "es" ? "Inicia sesión para ver el acceso por rol." : "Sign in to see role-scoped access."}</p>
-                <label className="au-field">
-                  <span className="au-field__lbl">Email</span>
-                  <input className="au-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required />
-                </label>
-                <label className="au-field">
-                  <span className="au-field__lbl">{locale === "es" ? "Contraseña" : "Password"}</span>
-                  <input className="au-input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="••••••••••" required />
-                </label>
-                {err && <p className="au-err">⚠ {err}</p>}
-                <button className="au-btn" type="submit">{locale === "es" ? "Iniciar sesión" : "Sign in"} →</button>
-              </form>
-              <div className="au-aside">
-                <div className="au-asidecard">
-                  <div className="au-eyebrow">{locale === "es" ? "Cuentas demo" : "Demo accounts"}</div>
-                  <p className="au-hint" style={{ marginBottom: 16 }}>{locale === "es" ? "Toca una para autocompletar:" : "Tap one to autofill:"}</p>
-                  {Object.entries(ACCOUNTS).map(([e, a]) => (
-                    <button key={e} type="button" className="au-acct" onClick={() => fill(e)}>
-                      <span
-                        className="au-acct__av"
-                        style={{ background: a.role === "admin" ? "linear-gradient(135deg,#5B4BE8,#9333EA)" : "linear-gradient(135deg,#0E9F6E,#0EA5E9)" }}
-                      >
-                        {a.initials}
-                      </span>
-                      <span>
-                        <span className="au-acct__e">{e}</span><br />
-                        <span className="au-acct__r">{a.role === "admin" ? (locale === "es" ? "Acceso total" : "Full access") : (locale === "es" ? "Acceso limitado" : "Limited access")}</span>
-                      </span>
-                    </button>
-                  ))}
-                  <p className="au-hint">{locale === "es" ? "Sin backend — simulación local." : "No backend — local simulation."}</p>
+        <div className="au-split">
+          <section className="au-brand">
+            <p className="au-brand__k">Aurora ID</p>
+            <h1 className="au-brand__t">{t("Un acceso, un rol, un alcance.", "One sign-in, one role, one scope.")}</h1>
+            <p className="au-brand__b">
+              {t(
+                "El rol decide qué secciones existen para cada persona. Entra con las dos cuentas y compara lo que ve cada una.",
+                "The role decides which sections exist for each person. Sign in with both accounts and compare what each one sees.",
+              )}
+            </p>
+          </section>
+
+          <section className="au-panel">
+            <h2 className="au-panel__t">{t("Iniciar sesión", "Sign in")}</h2>
+
+            <form onSubmit={submit} noValidate>
+              <div className="au-field">
+                <label htmlFor={`${fieldId}-email`}>{t("Correo", "Email")}</label>
+                <input
+                  id={`${fieldId}-email`}
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={error ? "true" : undefined}
+                  aria-describedby={error ? `${fieldId}-error` : undefined}
+                  required
+                />
+              </div>
+
+              <div className="au-field">
+                <label htmlFor={`${fieldId}-pw`}>{t("Contraseña", "Password")}</label>
+                <div className="au-pw">
+                  <input
+                    id={`${fieldId}-pw`}
+                    type={reveal ? "text" : "password"}
+                    autoComplete="current-password"
+                    value={pw}
+                    onChange={(e) => setPw(e.target.value)}
+                    aria-invalid={error ? "true" : undefined}
+                    aria-describedby={error ? `${fieldId}-error` : undefined}
+                    required
+                  />
+                  <button type="button" className="au-reveal" onClick={() => setReveal((v) => !v)} aria-pressed={reveal}>
+                    {reveal ? t("Ocultar", "Hide") : t("Mostrar", "Show")}
+                  </button>
                 </div>
               </div>
+
+              {error ? (
+                <p className="au-error" id={`${fieldId}-error`} role="alert">{error}</p>
+              ) : null}
+
+              <button type="submit" className="au-btn au-btn--primary" disabled={pending}>
+                {pending ? t("Comprobando…", "Checking…") : t("Entrar", "Sign in")}
+              </button>
+            </form>
+
+            <div className="au-demo">
+              <p className="au-demo__k">{t("Cuentas de prueba", "Test accounts")}</p>
+              {Object.entries(ACCOUNTS).map(([address, account]) => (
+                <button key={address} type="button" className="au-acct" onClick={() => fill(address)}>
+                  <span className="au-acct__e">{address}</span>
+                  <span className="au-acct__r">
+                    {account.role === "admin" ? t("acceso total", "full access") : t("acceso limitado", "limited access")}
+                  </span>
+                </button>
+              ))}
+              <p className="au-hint">{t("Sin backend: la sesión vive solo en tu navegador.", "No backend: the session lives only in your browser.")}</p>
             </div>
-          ) : (
-            <div className="au-app">
-              <div className="au-topbar">
-                <div className="au-user">
-                  <span className="au-user__av">{session.initials}</span>
-                  <div>
-                    <div className="au-user__n">{session.name}</div>
-                    <span className={"au-rolepill" + (session.role === "user" ? " user" : "")}>{session.role}</span>
-                  </div>
-                </div>
-                <button className="au-signout" onClick={() => setSession(null)}>{locale === "es" ? "Cerrar sesión" : "Sign out"}</button>
-              </div>
-              <div className="au-tiles">
-                {TILES.map((tile) => {
-                  const ok = !tile.admin || session.role === "admin";
-                  return (
-                    <div key={tile.t} className={"au-tile " + (ok ? "ok" : "locked")}>
-                      <div className="au-tile__ic" style={{ background: ok ? `${tile.c}1f` : "#E5E7EB", color: ok ? tile.c : "#9CA3AF" }}>{ok ? tile.ic : "🔒"}</div>
-                      <h3 className="au-tile__t">{tile.t}</h3>
-                      <p className="au-tile__d">{tile.d}</p>
-                      <span className="au-tile__badge">{ok ? (locale === "es" ? "● Disponible" : "● Available") : (locale === "es" ? "Solo admin" : "Admin only")}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          </section>
         </div>
       </div>
     </div>

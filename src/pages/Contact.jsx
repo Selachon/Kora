@@ -1,12 +1,12 @@
 import { CONTENT } from "../content/site.js";
-import { useNav } from "../app/useNav.js";
+import { Link } from "react-router-dom";
+import { getPath } from "../app/paths.js";
 import { waHref as buildWaHref } from "../app/whatsapp.js";
 import PageHead from "../components/ui/PageHead.jsx";
 
 export default function Contact({ locale }) {
   const c = CONTENT.contact[locale] ?? CONTENT.contact.es;
   const info = CONTENT.contact.info;
-  const go = useNav(locale);
   const waHref = buildWaHref(c.whatsappPrefill);
 
   return (
@@ -45,7 +45,7 @@ export default function Contact({ locale }) {
           </div>
           <div>
             <div className="contact-k">{c.labels.availability}</div>
-            <div className="contact-v"><span style={{ color: "var(--accent)" }}>●</span> {c.values.availability}</div>
+            <div className="contact-v"><span style={{ color: "var(--accent-text)" }}>●</span> {c.values.availability}</div>
           </div>
           <div>
             <div className="contact-k">{c.labels.linkedin}</div>
@@ -59,23 +59,9 @@ export default function Contact({ locale }) {
       </section>
 
       <section style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-        <button type="button" className="btn btn--lg" onClick={() => go("projects")}>
+        <Link className="btn btn--lg" to={getPath("projects", locale)}>
           {locale === "es" ? "Ver casos reales" : "See real cases"} <span className="arrow">→</span>
-        </button>
-      </section>
-
-      <section>
-        <div className="section-rule">
-          <span className="eyebrow">// CHANNEL · DEBUG</span>
-          <span className="line" />
-          <span className="eyebrow">ALL · OPEN</span>
-        </div>
-        <div className="note" style={{ fontFamily: "var(--f-mono)", padding: "12px 0", lineHeight: 1.9 }}>
-          <div><span className="arr">›</span> protocol: smtp · status: <span style={{ color: "var(--accent)" }}>ok</span></div>
-          <div><span className="arr">›</span> protocol: whatsapp · status: <span style={{ color: "var(--accent)" }}>ok</span></div>
-          <div><span className="arr">›</span> protocol: linkedin · status: <span style={{ color: "var(--accent)" }}>ok</span></div>
-          <div><span className="arr">›</span> operator: SELA · tz: america/bogota · ack&lt;24h</div>
-        </div>
+        </Link>
       </section>
     </div>
   );

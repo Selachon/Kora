@@ -58,8 +58,8 @@ export default function TweaksPanel({ tweaks, setTweak }) {
               value={tweaks.displayFont}
               onChange={(v) => setTweak("displayFont", v)}
               options={[
-                { value: "serif", label: "Serif" },
                 { value: "grotesque", label: "Grot" },
+                { value: "tight", label: "Tight" },
                 { value: "mono", label: "Mono" },
               ]}
             />

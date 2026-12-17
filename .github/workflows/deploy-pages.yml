@@ -31,12 +31,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
+      # Also runs scripts/prerender.mjs, which writes the per-route HTML
+      # documents, the custom 404.html, sitemap.xml, robots.txt and llms.txt.
       - name: Build app
         run: npm run build
 
-      # BrowserRouter fallback for direct route access in GitHub Pages.
-      - name: Create SPA fallback
-        run: cp dist/index.html dist/404.html
+      - name: Verify build output
+        run: npm run check:links
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1

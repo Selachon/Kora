@@ -1,12 +1,13 @@
+import { Link } from "react-router-dom";
 import { CONTENT } from "../../content/site.js";
-import { useNav } from "../../app/useNav.js";
+import { CASES } from "../../content/cases.js";
+import { getPath } from "../../app/paths.js";
 import { waHref } from "../../app/whatsapp.js";
 import PageHead from "../ui/PageHead.jsx";
 
-// Generic case study, keyed by slug from CONTENT.cases.
+// Generic case study, keyed by slug from the case-copy module.
 export default function CaseView({ slug, locale }) {
-  const go = useNav(locale);
-  const data = CONTENT.cases[slug];
+  const data = CASES[slug];
   if (!data) return null;
   const c = data[locale] ?? data.es;
   const contact = CONTENT.contact[locale] ?? CONTENT.contact.es;
@@ -18,9 +19,10 @@ export default function CaseView({ slug, locale }) {
         title={c.title}
         sub={c.sub}
         right={
-          <button type="button" className="btn" onClick={() => go("projects")}>
-            <span style={{ transform: "scaleX(-1)" }} className="arrow">→</span> {locale === "es" ? "Volver" : "Back"}
-          </button>
+          <Link className="btn" to={getPath("projects", locale)}>
+            <span style={{ transform: "scaleX(-1)" }} className="arrow">→</span>{" "}
+            {locale === "es" ? "Volver a los casos" : "Back to all cases"}
+          </Link>
         }
       />
 
@@ -44,7 +46,7 @@ export default function CaseView({ slug, locale }) {
             letterSpacing: "-0.015em",
             color: "var(--ink)",
             margin: 0,
-            maxWidth: "30ch",
+            maxWidth: "44ch",
           }}
         >
           {c.summary}
@@ -55,7 +57,7 @@ export default function CaseView({ slug, locale }) {
         {c.sections.map((s) => (
           <div className="case-section" key={s.idx}>
             <div>
-              <div className="case-section__label"><span className="idx">[ {s.idx} ]</span> {s.t.toUpperCase()}</div>
+              <span className="case-section__n display">{s.idx}</span>
             </div>
             <div>
               <h2 className="case-section__t">{s.t}</h2>
@@ -69,10 +71,6 @@ export default function CaseView({ slug, locale }) {
       </section>
 
       <section>
-        <div className="section-rule">
-          <span className="eyebrow">// TAGS</span>
-          <span className="line" />
-        </div>
         <div className="cluster">
           {c.tags.map((t) => <span key={t} className="tag">{t}</span>)}
         </div>
@@ -98,9 +96,9 @@ export default function CaseView({ slug, locale }) {
           <a className="btn btn--solid" href={waHref(contact.whatsappPrefill)} target="_blank" rel="noopener noreferrer">
             {locale === "es" ? "Cotizar por WhatsApp" : "Quote via WhatsApp"} <span className="arrow">↗</span>
           </a>
-          <button type="button" className="btn" onClick={() => go("contact")}>
+          <Link className="btn" to={getPath("contact", locale)}>
             {locale === "es" ? "Otros canales" : "Other channels"} <span className="arrow">→</span>
-          </button>
+          </Link>
         </div>
       </section>
     </div>

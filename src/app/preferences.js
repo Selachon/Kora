@@ -27,6 +27,9 @@ export function getInitialLocale() {
   const saved = readStorageItem("locale");
   if (SUPPORTED_LOCALES.includes(saved)) return saved;
 
-  const browserLocale = typeof window !== "undefined" ? window.navigator?.language?.slice(0, 2).toLowerCase() : "";
-  return SUPPORTED_LOCALES.includes(browserLocale) ? browserLocale : "es";
+  // On the URLs both locales share ("/" and "/demos"), the prerendered HTML is
+  // Spanish and hreflang x-default points there. Falling back to the browser
+  // language here would make the rendered page disagree with the document a
+  // crawler was served, so the visitor's own saved choice is the only override.
+  return "es";
 }
