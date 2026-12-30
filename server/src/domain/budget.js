@@ -63,3 +63,93 @@ export function pagosDelMes(fila, periodo) {
     };
   });
 }
+
+/**
+ * Con qué quincena se cubre un pago: 1 (la del 15), 2 (la del 30) o null si no
+ * hay cómo saberlo.
+ *
+ * Manda lo que elija la persona, porque no siempre coincide con la fecha: la
+ * del 15 puede irse entera en el arriendo y la del 30 cubrir el resto del mes.
+ * Si no eligió, un gasto sale de la última quincena cobrada antes de ese día,
+ * y un ingreso es la quincena más cercana (hay quien cobra el 28).
+ */
+export function quincenaDePago(pago) {
+  if (pago.quincena) return pago.quincena;
+  if (pago.pay_half) return pago.pay_half;
+
+  const dia = Number(pago.day_of_month);
+  if (!dia) return null;
+  return dia >= 15 && dia < (pago.kind === "ingreso" ? 25 : 30) ? 1 : 2;
+}
+
+/** Lo que se cobra a fin de mes no paga ese mes, sino el siguiente. */
+function pagaElMesSiguiente(pago) {
+  if (pago.kind !== "ingreso" || quincenaDePago(pago) !== 2) return false;
+  const dia = Number(pago.day_of_month);
+  return !dia || dia >= 15;
+}
+
+export function mesAnterior({ anio, mes }) {
+  return mes === 1 ? { anio: anio - 1, mes: 12 } : { anio, mes: mes - 1 };
+}
+
+/**
+ * El presupuesto de un mes: sus gastos, y el dinero con que se cubren, que es
+ * la quincena del 30 del mes anterior más la del 15 del propio mes.
+ *
+ * Cada pago lleva su `periodo` real: el sueldo del 30 de diciembre se ve en
+ * enero, pero se marca como recibido en diciembre.
+ */
+export function pagosDelPresupuesto(filas, estados, periodo) {
+  const clave = (id, { anio, mes }) => `${id}/${anio}/${mes}`;
+  const porClave = new Map(
+    estados.map((fila) => [
+      clave(fila.budget_item_id, { anio: fila.period_year, mes: fila.period_month }),
+      fila,
+    ]),
+  );
+
+  const pagosDe = (cuando, delAnterior) =>
+    filas
+      .filter((fila) => tocaEsteMes(fila, cuando.anio, cuando.mes))
+      .flatMap((fila) => pagosDelMes(fila, porClave.get(clave(fila.id, cuando))))
+      .filter((pago) => pagaElMesSiguiente(pago) === delAnterior)
+      .map((pago) => ({ ...pago, periodo: cuando }))
+      .sort((a, b) => Number(a.day_of_month ?? 0) - Number(b.day_of_month ?? 0));
+
+  return [...pagosDe(mesAnterior(periodo), true), ...pagosDe(periodo, false)];
+}
+
+/**
+ * Cuánto entra, cuánto está comprometido y cuánto queda en cada quincena. Va
+ * por moneda: sumar pesos con dólares daría un sobrante falso. Primero la del
+ * 30, que es la que llega antes: la del mes anterior.
+ */
+export function resumenPorQuincena(pagos) {
+  return [2, 1].map((quincena) => {
+    const totales = new Map([["COP", { ingresos: 0, gastos: 0, porPagar: 0 }]]);
+
+    for (const pago of pagos) {
+      if (quincenaDePago(pago) !== quincena) continue;
+      if (!totales.has(pago.currency)) totales.set(pago.currency, { ingresos: 0, gastos: 0, porPagar: 0 });
+
+      const total = totales.get(pago.currency);
+      const centavos = Number(pago.centavos_mes ?? pago.amount_cents);
+      if (pago.kind === "ingreso") {
+        total.ingresos += centavos;
+      } else {
+        total.gastos += centavos;
+        if (pago.estado === "pendiente") total.porPagar += centavos;
+      }
+    }
+
+    return {
+      quincena,
+      totales: [...totales].map(([moneda, total]) => ({
+        moneda,
+        ...total,
+        libre: total.ingresos - total.gastos,
+      })),
+    };
+  });
+}

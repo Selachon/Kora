@@ -1,7 +1,7 @@
 // Presupuesto fijo: los conceptos recurrentes y su estado en cada mes.
 
 import { useState } from "react";
-import { Archive, ArchiveRestore, Check, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRightLeft, Check, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { api, dinero, MESES, nombreMes } from "../api.js";
 import {
   Aviso,
@@ -31,9 +31,34 @@ function textoFrecuencia({ frecuencia, mesInicio, quincena }) {
   return `${frecuencia} · ${frecuencia === "anual" ? "" : "desde "}${nombreMes(mesInicio)}`;
 }
 
+const DIA_DE_QUINCENA = { 1: 15, 2: 30 };
+
+/** En febrero, la del 30 llega el 28 o el 29. */
+function diaReal(dia, { anio, mes }) {
+  return Math.min(dia, new Date(anio, mes, 0).getDate());
+}
+
+/** "30 de diciembre": la del 30 que paga un mes es la del mes anterior. */
+function nombreQuincena(quincena, { anio, mes }) {
+  const anterior = mes === 1 ? { anio: anio - 1, mes: 12 } : { anio, mes: mes - 1 };
+  const cuando = quincena === 2 ? anterior : { anio, mes };
+  return `${diaReal(DIA_DE_QUINCENA[quincena], cuando)} de ${nombreMes(cuando.mes)}`;
+}
+
+const CLAVE_VISTA = "kora.portal.presupuesto.vista";
+
+function vistaGuardada() {
+  try {
+    return window.localStorage.getItem(CLAVE_VISTA) === "quincenas" ? "quincenas" : "mes";
+  } catch {
+    return "mes";
+  }
+}
+
 export default function Presupuesto() {
   const hoy = new Date();
   const [periodo, setPeriodo] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() + 1 });
+  const [vista, setVista] = useState(vistaGuardada);
   const [creando, setCreando] = useState(false);
   const [editando, setEditando] = useState(null);
   const [marcando, setMarcando] = useState(null);
@@ -63,7 +88,7 @@ export default function Presupuesto() {
 
   const cambiarEstado = (concepto, estado) =>
     accion(() =>
-      api.put(`/api/presupuesto/${concepto.id}/${periodo.anio}/${periodo.mes}`, {
+      api.put(`/api/presupuesto/${concepto.id}/${concepto.periodo.anio}/${concepto.periodo.mes}`, {
         estado,
         quincena: concepto.quincena,
       }),
@@ -73,6 +98,26 @@ export default function Presupuesto() {
   const cambiarActivo = (concepto, activo) =>
     accion(() => api.patch(`/api/presupuesto/${concepto.id}`, { activo }));
 
+  const mover = (concepto, quincenaElegida) =>
+    accion(() => api.patch(`/api/presupuesto/${concepto.id}`, { quincenaElegida }));
+
+  const cambiarVista = (nueva) => {
+    setVista(nueva);
+    try {
+      window.localStorage.setItem(CLAVE_VISTA, nueva);
+    } catch {
+      // Sin almacenamiento la vista solo dura lo que dure la pestaña.
+    }
+  };
+
+  const porQuincenas = vista === "quincenas";
+  const acciones = {
+    alMarcar: setMarcando,
+    alDeshacer: (concepto) => cambiarEstado(concepto, "pendiente"),
+    alEditar: setEditando,
+    alRetirar: (concepto) => cambiarActivo(concepto, false),
+  };
+
   return (
     <>
       <CabeceraPagina
@@ -81,7 +126,7 @@ export default function Presupuesto() {
           `${nombreMes(periodo.mes)} ${periodo.anio}`,
           ...(datos?.resumen ? [`${datos.resumen.pendientes} pendientes`] : []),
         ]}
-        detalle="Lo que se repite cada mes, con su estado de pago."
+        detalle={`Se cubre con lo que llega el ${nombreQuincena(2, periodo)} y el ${nombreQuincena(1, periodo)}.`}
       >
         <div className="acciones acciones--fin">
           <div className="filtros">
@@ -95,7 +140,16 @@ export default function Presupuesto() {
 
       {(error || errorAccion) && <Aviso tipo="error">{error ?? errorAccion}</Aviso>}
 
-      {datos?.resumen && (
+      <div className="segmentado segmentado--opciones" role="group" aria-label="Cómo ver el presupuesto">
+        <button type="button" aria-pressed={!porQuincenas} onClick={() => cambiarVista("mes")}>
+          Mes completo
+        </button>
+        <button type="button" aria-pressed={porQuincenas} onClick={() => cambiarVista("quincenas")}>
+          Por quincenas
+        </button>
+      </div>
+
+      {datos?.resumen && !porQuincenas && (
         <div className="kpis kpis--principal aparece">
           <Kpi
             destacado
@@ -111,93 +165,21 @@ export default function Presupuesto() {
 
       {!datos ? (
         <Cargando />
+      ) : porQuincenas ? (
+        <Quincenas
+          conceptos={datos.conceptos}
+          quincenas={datos.quincenas}
+          periodo={periodo}
+          alMover={mover}
+          {...acciones}
+        />
       ) : (
-        <div className="tabla-envoltura aparece">
-          <table className="tabla-apilable">
-            <thead>
-              <tr>
-                <th>Concepto</th>
-                <th className="num">Día</th>
-                <th className="num">Valor</th>
-                <th>Frecuencia</th>
-                <th>Tipo</th>
-                <th>Pago</th>
-                <th>Estado</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {datos.conceptos.length === 0 ? (
-                <TablaVacia columnas={8} texto="Todavía no hay conceptos en el presupuesto." />
-              ) : (
-                datos.conceptos.map((concepto) => {
-                  const pagado = concepto.estadoDelMes === "pagado";
-                  const importe = concepto.centavosDelMes ?? concepto.centavos;
-
-                  return (
-                    <tr key={`${concepto.id}-${concepto.quincena ?? 0}`}>
-                      <td className="celda-titulo">
-                        {concepto.concepto}
-                        {concepto.notas && <div className="tenue">{concepto.notas}</div>}
-                      </td>
-                      <td className="num celda-dato" data-etiqueta="Día">{concepto.dia ?? "—"}</td>
-                      <td className={`num celda-valor ${concepto.tipo === "gasto" ? "negativo" : "positivo"}`}>
-                        {dinero(importe, concepto.moneda)}
-                        {concepto.centavosDelMes !== undefined &&
-                          concepto.centavosDelMes !== concepto.centavos && (
-                            <div className="tenue">plan: {dinero(concepto.centavos, concepto.moneda)}</div>
-                          )}
-                      </td>
-                      <td className="tenue celda-dato">{textoFrecuencia(concepto)}</td>
-                      <td className="tenue celda-dato">{concepto.tipo}</td>
-                      <td className="tenue celda-dato" data-etiqueta="Pago">{concepto.pago}</td>
-                      <td className="celda-dato">
-                        <span className={`etiqueta ${pagado ? "etiqueta--ok" : "etiqueta--atencion"}`}>
-                          {concepto.estadoDelMes}
-                        </span>
-                      </td>
-                      <td className="celda-acciones">
-                        <div className="acciones-fila">
-                          {pagado ? (
-                            <button
-                              className="chico"
-                              title="Marcar como pendiente"
-                              onClick={() => cambiarEstado(concepto, "pendiente")}
-                            >
-                              <Undo2 size={15} /> Deshacer
-                            </button>
-                          ) : (
-                            <button
-                              className="chico chico--accion"
-                              title="Marcar como pagado"
-                              onClick={() => setMarcando(concepto)}
-                            >
-                              <Check size={15} /> Marcar pagado
-                            </button>
-                          )}
-                          <button
-                            className="icono"
-                            title="Editar este concepto"
-                            onClick={() => setEditando(concepto)}
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            className="icono"
-                            title="Retirar del presupuesto (se puede recuperar)"
-                            onClick={() => cambiarActivo(concepto, false)}
-                          >
-                            <Archive size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+        <TablaConceptos
+          conceptos={datos.conceptos}
+          periodo={periodo}
+          vacio="Todavía no hay conceptos en el presupuesto."
+          {...acciones}
+        />
       )}
 
       <div className="entre" style={{ marginTop: 22 }}>
@@ -301,7 +283,6 @@ export default function Presupuesto() {
       {marcando && (
         <MarcarPagado
           concepto={marcando}
-          periodo={periodo}
           alCerrar={() => setMarcando(null)}
           alGuardar={() => {
             setMarcando(null);
@@ -313,7 +294,190 @@ export default function Presupuesto() {
   );
 }
 
-function MarcarPagado({ concepto, periodo, alCerrar, alGuardar }) {
+function TablaConceptos({ conceptos, periodo, vacio, alMarcar, alDeshacer, alEditar, alRetirar, alMover }) {
+  // Lo quincenal ya trae un pago en cada quincena: no hay a dónde moverlo.
+  const destinos = (concepto) =>
+    !alMover || concepto.quincena ? [] : [1, 2].filter((quincena) => quincena !== concepto.quincenaDePago);
+
+  // Al repartir hacen falta los botones de mover; tipo y pago ceden su sitio.
+  return (
+    <div className="tabla-envoltura aparece">
+      <table className="tabla-apilable">
+        <thead>
+          <tr>
+            <th>Concepto</th>
+            <th className="num">Día</th>
+            <th className="num">Valor</th>
+            <th>Frecuencia</th>
+            {!alMover && <th>Tipo</th>}
+            {!alMover && <th>Pago</th>}
+            <th>Estado</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {conceptos.length === 0 ? (
+            <TablaVacia columnas={alMover ? 6 : 8} texto={vacio} />
+          ) : (
+            conceptos.map((concepto) => {
+              const pagado = concepto.estadoDelMes === "pagado";
+              const importe = concepto.centavosDelMes ?? concepto.centavos;
+
+              return (
+                <tr key={`${concepto.id}-${concepto.quincena ?? 0}`}>
+                  <td className="celda-titulo">
+                    {concepto.concepto}
+                    {concepto.notas && <div className="tenue">{concepto.notas}</div>}
+                  </td>
+                  <td className="num celda-dato" data-etiqueta="Día">
+                    {concepto.dia ? diaReal(concepto.dia, concepto.periodo) : "—"}
+                    {concepto.periodo.mes !== periodo.mes && ` ${nombreMes(concepto.periodo.mes).slice(0, 3)}`}
+                  </td>
+                  <td className={`num celda-valor ${concepto.tipo === "gasto" ? "negativo" : "positivo"}`}>
+                    {dinero(importe, concepto.moneda)}
+                    {concepto.centavosDelMes !== undefined &&
+                      concepto.centavosDelMes !== concepto.centavos && (
+                        <div className="tenue">plan: {dinero(concepto.centavos, concepto.moneda)}</div>
+                      )}
+                  </td>
+                  <td className="tenue celda-dato">{textoFrecuencia(concepto)}</td>
+                  {!alMover && <td className="tenue celda-dato">{concepto.tipo}</td>}
+                  {!alMover && <td className="tenue celda-dato" data-etiqueta="Pago">{concepto.pago}</td>}
+                  <td className="celda-dato">
+                    <span className={`etiqueta ${pagado ? "etiqueta--ok" : "etiqueta--atencion"}`}>
+                      {concepto.estadoDelMes}
+                    </span>
+                  </td>
+                  <td className="celda-acciones">
+                    <div className="acciones-fila">
+                      {pagado ? (
+                        <button
+                          className="chico"
+                          title="Marcar como pendiente"
+                          onClick={() => alDeshacer(concepto)}
+                        >
+                          <Undo2 size={15} /> Deshacer
+                        </button>
+                      ) : (
+                        <button
+                          className="chico chico--accion"
+                          title="Marcar como pagado"
+                          onClick={() => alMarcar(concepto)}
+                        >
+                          <Check size={15} /> Marcar pagado
+                        </button>
+                      )}
+                      {destinos(concepto).map((quincena) => (
+                        <button
+                          key={quincena}
+                          className="chico"
+                          title={`Pasar a la quincena del ${DIA_DE_QUINCENA[quincena]}`}
+                          onClick={() => alMover(concepto, quincena)}
+                        >
+                          <ArrowRightLeft size={14} /> Al {DIA_DE_QUINCENA[quincena]}
+                        </button>
+                      ))}
+                      <button
+                        className="icono"
+                        title="Editar este concepto"
+                        onClick={() => alEditar(concepto)}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        className="icono"
+                        title="Retirar del presupuesto (se puede recuperar)"
+                        onClick={() => alRetirar(concepto)}
+                      >
+                        <Archive size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** El mes repartido entre las dos quincenas que lo pagan. */
+function Quincenas({ conceptos, quincenas, periodo, ...acciones }) {
+  const sinAsignar = conceptos.filter((concepto) => !concepto.quincenaDePago);
+
+  return (
+    <>
+      <div className="kpis aparece">
+        {quincenas.map((quincena) => (
+          <ResumenQuincena key={quincena.quincena} {...quincena} nombre={nombreQuincena(quincena.quincena, periodo)} />
+        ))}
+      </div>
+
+      {sinAsignar.length > 0 && (
+        <>
+          <div className="seccion-cabeza">
+            <h2>Sin quincena</h2>
+            <span>No tienen día ni quincena elegida, así que todavía no se descuentan de ninguna.</span>
+          </div>
+          <TablaConceptos conceptos={sinAsignar} periodo={periodo} {...acciones} />
+        </>
+      )}
+
+      {quincenas.map(({ quincena }) => (
+        <section key={quincena}>
+          <div className="seccion-cabeza">
+            <h2>Quincena del {nombreQuincena(quincena, periodo)}</h2>
+          </div>
+          <TablaConceptos
+            conceptos={conceptos.filter((concepto) => concepto.quincenaDePago === quincena)}
+            periodo={periodo}
+            vacio="Nada asignado a esta quincena."
+            {...acciones}
+          />
+        </section>
+      ))}
+    </>
+  );
+}
+
+function ResumenQuincena({ nombre, totales }) {
+  const [pesos, ...otras] = totales;
+  const usado = pesos.ingresos > 0 ? Math.round((pesos.gastos / pesos.ingresos) * 100) : null;
+
+  return (
+    <Kpi
+      destacado
+      etiqueta={`${pesos.libre < 0 ? "Te falta en" : "Te queda de"} la quincena del ${nombre}`}
+      centavos={Math.abs(pesos.libre)}
+      tono={pesos.libre < 0 ? "negativo" : "positivo"}
+      pie={`Entran ${dinero(pesos.ingresos)} · comprometido ${dinero(pesos.gastos)}`}
+    >
+      <div className="flujo">
+        {usado === null ? (
+          <small>No hay ningún ingreso en esta quincena.</small>
+        ) : (
+          <>
+            <div className="flujo__pista">
+              <span style={{ width: `${Math.min(usado, 100)}%` }} />
+            </div>
+            <small>
+              {usado}% comprometido · falta pagar {dinero(pesos.porPagar)}
+            </small>
+          </>
+        )}
+        {otras.map(({ moneda, ingresos, gastos }) => (
+          <small key={moneda}>
+            Aparte, sin convertir: entran {dinero(ingresos, moneda)} y salen {dinero(gastos, moneda)}
+          </small>
+        ))}
+      </div>
+    </Kpi>
+  );
+}
+
+function MarcarPagado({ concepto, alCerrar, alGuardar }) {
   const [importe, setImporte] = useState(String(concepto.centavos / 100));
   const [pagadoEl, setPagadoEl] = useState(new Date().toISOString().slice(0, 10));
   const [error, setError] = useState(null);
@@ -321,7 +485,7 @@ function MarcarPagado({ concepto, periodo, alCerrar, alGuardar }) {
   const guardar = async (evento) => {
     evento.preventDefault();
     try {
-      await api.put(`/api/presupuesto/${concepto.id}/${periodo.anio}/${periodo.mes}`, {
+      await api.put(`/api/presupuesto/${concepto.id}/${concepto.periodo.anio}/${concepto.periodo.mes}`, {
         estado: "pagado",
         importe,
         pagadoEl,
@@ -378,6 +542,7 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
     importe: concepto ? String(concepto.centavos / 100) : "",
     moneda: concepto?.moneda ?? "COP",
     frecuencia: concepto?.frecuencia ?? "mensual",
+    quincenaElegida: String(concepto?.quincenaElegida ?? ""),
     tipo: concepto?.tipo ?? "gasto",
     pago: concepto?.pago ?? "manual",
     notas: concepto?.notas ?? "",
@@ -390,6 +555,12 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
 
   const quincenal = valores.frecuencia === "quincenal";
   const porCiclos = valores.frecuencia in CICLOS;
+
+  // Misma regla que el servidor: lo cobrado a fin de mes paga el siguiente.
+  const dia = Number(valores.dia);
+  const pagaElSiguiente =
+    valores.tipo === "ingreso" &&
+    (quincenal || (valores.quincenaElegida === "2" ? !dia || dia >= 15 : !valores.quincenaElegida && dia >= 25));
 
   const cambiarFrecuencia = (evento) => {
     const frecuencia = evento.target.value;
@@ -415,6 +586,7 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
       dia: valores.dia === "" ? null : valores.dia,
       segundoDia: quincenal && valores.segundoDia !== "" ? valores.segundoDia : null,
       mesInicio: porCiclos ? Number(valores.mesInicio) : null,
+      quincenaElegida: quincenal || !valores.quincenaElegida ? null : Number(valores.quincenaElegida),
     };
 
     try {
@@ -488,7 +660,7 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
         </div>
         {porCiclos && (
           <p className="tenue" style={{ marginTop: 0 }} aria-live="polite">
-            Aparecerá cada año en {mesesDelCiclo(valores.frecuencia, Number(valores.mesInicio)).join(", ")}.
+            {pagaElSiguiente ? "Se recibe" : "Aparecerá"} cada año en {mesesDelCiclo(valores.frecuencia, Number(valores.mesInicio)).join(", ")}.
           </p>
         )}
 
@@ -499,6 +671,15 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
               <option value="ingreso">Ingreso</option>
             </select>
           </Campo>
+          {!quincenal && (
+            <Campo etiqueta={valores.tipo === "gasto" ? "Se paga con" : "Cuenta para"}>
+              <select value={valores.quincenaElegida} onChange={cambiar("quincenaElegida")}>
+                <option value="">Según el día</option>
+                <option value="1">Quincena del 15</option>
+                <option value="2">Quincena del 30</option>
+              </select>
+            </Campo>
+          )}
           <Campo etiqueta="Pago">
             <select value={valores.pago} onChange={cambiar("pago")}>
               <option value="manual">Manual</option>
@@ -506,6 +687,12 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
             </select>
           </Campo>
         </div>
+
+        {pagaElSiguiente && (
+          <p className="tenue" style={{ marginTop: 0 }} aria-live="polite">
+            Lo que llega a fin de mes cuenta para el presupuesto del mes siguiente.
+          </p>
+        )}
 
         <Campo etiqueta="Notas">
           <input value={valores.notas} onChange={cambiar("notas")} placeholder="Variable, según consumo" />

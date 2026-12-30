@@ -4,7 +4,15 @@ import { audit } from "../audit.js";
 import { collection, createDocument, createUpsertDocument, transaction } from "../db/index.js";
 import { badRequest, notFound } from "../http/errors.js";
 import { requireRole } from "../auth/guard.js";
-import { camposDelPago, FRECUENCIAS, mesInicial, pagosDelMes, tocaEsteMes } from "../domain/budget.js";
+import {
+  camposDelPago,
+  FRECUENCIAS,
+  mesAnterior,
+  mesInicial,
+  pagosDelPresupuesto,
+  quincenaDePago,
+  resumenPorQuincena,
+} from "../domain/budget.js";
 import { normalizarPeriodo } from "../domain/dates.js";
 import { parseAmountToCents } from "../domain/money.js";
 
@@ -26,6 +34,11 @@ function conceptoPublico(fila) {
     primerDia: fila.first_day === undefined ? fila.day_of_month : fila.first_day,
     segundoDia: fila.second_day ?? null,
     quincena: fila.quincena ?? undefined,
+    // La elegida a mano (null: según el día) y la que resulta de verdad.
+    quincenaElegida: fila.pay_half ?? null,
+    quincenaDePago: quincenaDePago(fila),
+    // El mes al que pertenece el pago; no siempre es el que se está viendo.
+    periodo: fila.periodo,
     tipo: fila.kind,
     pago: fila.payment_mode,
     notas: fila.notes,
@@ -69,6 +82,9 @@ function validarConcepto(cuerpo, { parcial = false } = {}) {
     const mes = Number(cuerpo.mesInicio);
     if (!Number.isInteger(mes) || mes < 1 || mes > 12) problemas.push("El mes inicial debe estar entre 1 y 12.");
   }
+  if (cuerpo.quincenaElegida !== undefined && ![null, 1, 2].includes(cuerpo.quincenaElegida)) {
+    problemas.push("La quincena con la que se paga debe ser 1 o 2.");
+  }
   return problemas;
 }
 
@@ -92,16 +108,10 @@ export default async function budgetRoutes(app) {
     const estados = ids.length
       ? await collection("budget_periods").find({
           budget_item_id: { $in: ids },
-          period_year: periodo.anio,
-          period_month: periodo.mes,
+          $or: [periodo, mesAnterior(periodo)].map(({ anio, mes }) => ({ period_year: anio, period_month: mes })),
         }).toArray()
       : [];
-    const porId = new Map(estados.map((row) => [row.budget_item_id, row]));
-    const delMes = rows
-      .filter((row) => row.active && tocaEsteMes(row, periodo.anio, periodo.mes))
-      .flatMap((row) => pagosDelMes(row, porId.get(row.id)))
-      // Las dos quincenas de un concepto se intercalan con el resto por fecha.
-      .sort((a, b) => Number(a.day_of_month ?? 0) - Number(b.day_of_month ?? 0));
+    const delMes = pagosDelPresupuesto(rows.filter((row) => row.active), estados, periodo);
 
     const suma = (tipo) => delMes.filter((row) => row.kind === tipo)
       .reduce((total, row) => total + Number(row.centavos_mes ?? row.amount_cents), 0);
@@ -114,6 +124,7 @@ export default async function budgetRoutes(app) {
       conceptos: delMes.map(conceptoPublico),
       // Van aparte para que no se mezclen con el plan del mes en curso.
       retirados: retirados.map(conceptoPublico),
+      quincenas: resumenPorQuincena(delMes),
       resumen: {
         gastosPlaneados: suma("gasto"),
         ingresosPlaneados: suma("ingreso"),
@@ -137,6 +148,7 @@ export default async function budgetRoutes(app) {
       frequency: cuerpo.frecuencia,
       start_month: numeroONulo(cuerpo.mesInicio),
       second_day: numeroONulo(cuerpo.segundoDia),
+      pay_half: cuerpo.quincenaElegida ?? null,
       kind: cuerpo.tipo,
       payment_mode: cuerpo.pago,
       notes: cuerpo.notas ?? null,
@@ -164,6 +176,7 @@ export default async function budgetRoutes(app) {
     if (cuerpo.frecuencia !== undefined) cambios.frequency = cuerpo.frecuencia;
     if (cuerpo.mesInicio !== undefined) cambios.start_month = numeroONulo(cuerpo.mesInicio);
     if (cuerpo.segundoDia !== undefined) cambios.second_day = numeroONulo(cuerpo.segundoDia);
+    if (cuerpo.quincenaElegida !== undefined) cambios.pay_half = cuerpo.quincenaElegida;
     if (cuerpo.tipo !== undefined) cambios.kind = cuerpo.tipo;
     if (cuerpo.pago !== undefined) cambios.payment_mode = cuerpo.pago;
     if (cuerpo.notas !== undefined) cambios.notes = String(cuerpo.notas) || null;

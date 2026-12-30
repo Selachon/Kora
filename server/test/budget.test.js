@@ -439,3 +439,119 @@ describe("editar el presupuesto", () => {
     assert.ok(evento.detalles.antes, "guarda cómo estaba antes");
   });
 });
+
+describe("presupuesto por quincenas", () => {
+  let app;
+  let cookie;
+
+  before(async () => {
+    app = await crearApp();
+    await crearUsuario({ email: "duena@kora.test", role: "owner" });
+    cookie = (await iniciarSesion(app, "duena@kora.test")).cookie;
+  });
+
+  after(async () => {
+    await cerrarApp(app);
+  });
+
+  const pedir = (method, url, payload) => app.inject({ method, url, headers: { cookie }, payload });
+  const crear = (payload) =>
+    pedir("POST", "/api/presupuesto", { frecuencia: "mensual", tipo: "gasto", pago: "manual", ...payload });
+  const delMes = async () => (await pedir("GET", "/api/presupuesto?anio=2030&mes=1")).json();
+  const enPesos = ({ quincenas }, quincena) =>
+    quincenas.find((q) => q.quincena === quincena).totales.find((t) => t.moneda === "COP");
+
+  it("reparte ingresos y gastos, y manda lo elegido sobre la fecha", async () => {
+    await crear({ concepto: "Sueldo", tipo: "ingreso", frecuencia: "quincenal", importe: "2000000", dia: 15, segundoDia: 30 });
+    // Vence el 5, pero sale de la quincena del 15.
+    await crear({ concepto: "Arriendo", importe: "1800000", dia: 5, quincenaElegida: 1 });
+    await crear({ concepto: "Arriendo anterior", importe: "200000", quincenaElegida: 1 });
+    // Por fecha sería del 15; se cubre con la del 30.
+    await crear({ concepto: "Gimnasio", importe: "90000", dia: 20, quincenaElegida: 2 });
+    await crear({ concepto: "Internet", importe: "110000", dia: 8 });
+
+    const mes = await delMes();
+    assert.deepEqual(enPesos(mes, 1), {
+      moneda: "COP", ingresos: 200_000_000, gastos: 200_000_000, porPagar: 200_000_000, libre: 0,
+    });
+    assert.deepEqual(enPesos(mes, 2), {
+      moneda: "COP", ingresos: 200_000_000, gastos: 20_000_000, porPagar: 20_000_000, libre: 180_000_000,
+    });
+  });
+
+  it("mueve un concepto de quincena y permite volver a la fecha", async () => {
+    const gimnasio = async () => (await delMes()).conceptos.find((c) => c.concepto === "Gimnasio");
+    const { id } = await gimnasio();
+
+    await pedir("PATCH", `/api/presupuesto/${id}`, { quincenaElegida: 1 });
+    assert.equal((await gimnasio()).quincenaDePago, 1);
+    await pedir("PATCH", `/api/presupuesto/${id}`, { quincenaElegida: 2 });
+    await pedir("PATCH", `/api/presupuesto/${id}`, { quincenaElegida: null });
+    assert.equal((await gimnasio()).quincenaDePago, 1, "el día 20 lo cubre la del 15");
+  });
+
+  it("lo pagado sigue comprometido pero ya no está por pagar", async () => {
+    const internet = (await delMes()).conceptos.find((c) => c.concepto === "Internet");
+    const antes = enPesos(await delMes(), 2);
+    await pedir("PUT", `/api/presupuesto/${internet.id}/2030/1`, { estado: "pagado", importe: "115000" });
+    const despues = enPesos(await delMes(), 2);
+
+    assert.equal(despues.porPagar, antes.porPagar - 11_000_000);
+    assert.equal(despues.gastos, antes.gastos + 500_000, "cuenta lo que costó de verdad");
+  });
+
+  it("deja sin quincena lo que no tiene ni día ni elección, y no mezcla monedas", async () => {
+    const antes = await delMes();
+    await crear({ concepto: "Sin fecha", importe: "50000" });
+    await crear({ concepto: "Nube", importe: "10", moneda: "USD", dia: 3 });
+    const mes = await delMes();
+
+    assert.equal(mes.conceptos.find((c) => c.concepto === "Sin fecha").quincenaDePago, null);
+    assert.deepEqual(enPesos(mes, 1), enPesos(antes, 1));
+    assert.deepEqual(enPesos(mes, 2), enPesos(antes, 2));
+    assert.equal(mes.quincenas.find((q) => q.quincena === 2).totales.find((t) => t.moneda === "USD").gastos, 1_000);
+  });
+
+  it("cubre cada mes con el 30 del mes anterior y el 15 del propio", async () => {
+    const ver = async (anio, mes) =>
+      (await pedir("GET", `/api/presupuesto?anio=${anio}&mes=${mes}`)).json();
+    const sueldos = async (anio, mes) =>
+      (await ver(anio, mes)).conceptos.filter((c) => c.concepto === "Sueldo");
+
+    const enero = await sueldos(2031, 1);
+    assert.deepEqual(enero.map((c) => [c.dia, c.periodo]), [
+      [30, { anio: 2030, mes: 12 }],
+      [15, { anio: 2031, mes: 1 }],
+    ]);
+
+    // Un 30 de diciembre distinto cambia enero, y no diciembre ni febrero.
+    const { id } = enero[0];
+    await pedir("PUT", `/api/presupuesto/${id}/2030/12`, { estado: "pagado", importe: "2500000", quincena: 2 });
+    assert.equal(enPesos(await ver(2031, 1), 2).ingresos, 250_000_000);
+    assert.equal((await sueldos(2031, 1))[0].estadoDelMes, "pagado");
+    assert.equal(enPesos(await ver(2030, 12), 2).ingresos, 200_000_000);
+    assert.equal(enPesos(await ver(2031, 2), 2).ingresos, 200_000_000);
+  });
+
+  it("solo adelanta ingresos de fin de mes, no gastos ni cobros tempranos", async () => {
+    await crear({ concepto: "Prima", tipo: "ingreso", frecuencia: "anual", mesInicio: 12, importe: "900000", dia: 28 });
+    await crear({ concepto: "Alquiler cobrado", tipo: "ingreso", frecuencia: "anual", mesInicio: 6, importe: "1", dia: 5 });
+    await crear({ concepto: "Seguro", frecuencia: "anual", mesInicio: 12, importe: "1", dia: 30 });
+    const meses = async (concepto) => {
+      const hallados = [];
+      for (let mes = 1; mes <= 12; mes += 1) {
+        const { conceptos } = (await pedir("GET", `/api/presupuesto?anio=2032&mes=${mes}`)).json();
+        if (conceptos.some((c) => c.concepto === concepto)) hallados.push(mes);
+      }
+      return hallados;
+    };
+
+    assert.deepEqual(await meses("Prima"), [1]);
+    assert.deepEqual(await meses("Alquiler cobrado"), [6]);
+    assert.deepEqual(await meses("Seguro"), [12]);
+  });
+
+  it("rechaza una quincena que no existe", async () => {
+    assert.equal((await crear({ concepto: "Mal", importe: "1000", quincenaElegida: 3 })).statusCode, 400);
+  });
+});

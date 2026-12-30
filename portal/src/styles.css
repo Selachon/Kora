@@ -2519,6 +2519,17 @@ textarea {
   }
 }
 
+@media (max-width: 1180px) {
+  .tabla-apilable .acciones-fila {
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  .tabla-apilable :is(th, td) {
+    padding-inline: 10px;
+  }
+}
+
 @media (max-width: 350px) {
   .kpis {
     grid-template-columns: minmax(0, 1fr);
