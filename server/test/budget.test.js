@@ -189,12 +189,12 @@ describe("presupuesto fijo", () => {
   it("lleva las dos quincenas por separado y suma ambas", async () => {
     const antes = (await delMes(2030, 1)).resumen;
     const { concepto } = (
-      await crear({ concepto: "Empleada", frecuencia: "quincenal", dia: 15, segundoDia: 30 })
+      await crear({ concepto: "Empleada", frecuencia: "quincenal", dia: 15, segundoDia: 28 })
     ).json();
     const quincenas = async (mes) =>
       (await delMes(2030, mes)).conceptos.filter((c) => c.concepto === "Empleada");
 
-    assert.deepEqual((await quincenas(1)).map((c) => [c.quincena, c.dia]), [[1, 15], [2, 30]]);
+    assert.deepEqual((await quincenas(1)).map((c) => [c.quincena, c.dia]), [[1, 15], [2, 28]]);
     assert.equal((await delMes(2030, 1)).resumen.gastosPlaneados - antes.gastosPlaneados, 20_000_000);
 
     const marcar = (payload) =>
@@ -533,10 +533,10 @@ describe("presupuesto por quincenas", () => {
     assert.equal(enPesos(await ver(2031, 2), 2).ingresos, 200_000_000);
   });
 
-  it("solo adelanta ingresos de fin de mes, no gastos ni cobros tempranos", async () => {
+  it("no adelanta los cobros tempranos ni los gastos hasta el 29", async () => {
     await crear({ concepto: "Prima", tipo: "ingreso", frecuencia: "anual", mesInicio: 12, importe: "900000", dia: 28 });
     await crear({ concepto: "Alquiler cobrado", tipo: "ingreso", frecuencia: "anual", mesInicio: 6, importe: "1", dia: 5 });
-    await crear({ concepto: "Seguro", frecuencia: "anual", mesInicio: 12, importe: "1", dia: 30 });
+    await crear({ concepto: "Seguro", frecuencia: "anual", mesInicio: 12, importe: "1", dia: 29 });
     const meses = async (concepto) => {
       const hallados = [];
       for (let mes = 1; mes <= 12; mes += 1) {
@@ -549,6 +549,22 @@ describe("presupuesto por quincenas", () => {
     assert.deepEqual(await meses("Prima"), [1]);
     assert.deepEqual(await meses("Alquiler cobrado"), [6]);
     assert.deepEqual(await meses("Seguro"), [12]);
+  });
+
+  it("paga los gastos del 30 y el 31 con la quincena que llega ese día", async () => {
+    await crear({ concepto: "Tarjeta", importe: "300000", dia: 30 });
+    await crear({ concepto: "Colegio", importe: "100000", dia: 31 });
+    await crear({ concepto: "Con la del 15", importe: "50000", dia: 30, quincenaElegida: 1 });
+    const enero = (await pedir("GET", "/api/presupuesto?anio=2034&mes=1")).json();
+    const ver = (concepto) => {
+      const c = enero.conceptos.find((uno) => uno.concepto === concepto);
+      return [c.quincenaDePago, c.periodo];
+    };
+
+    assert.deepEqual(ver("Tarjeta"), [2, { anio: 2033, mes: 12 }]);
+    assert.deepEqual(ver("Colegio"), [2, { anio: 2033, mes: 12 }]);
+    assert.deepEqual(ver("Con la del 15"), [1, { anio: 2034, mes: 1 }]);
+    assert.equal(enero.conceptos.filter((c) => c.concepto === "Tarjeta").length, 1);
   });
 
   it("rechaza una quincena que no existe", async () => {

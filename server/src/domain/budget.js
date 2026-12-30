@@ -82,11 +82,15 @@ export function quincenaDePago(pago) {
   return dia >= 15 && dia < (pago.kind === "ingreso" ? 25 : 30) ? 1 : 2;
 }
 
-/** Lo que se cobra a fin de mes no paga ese mes, sino el siguiente. */
-function pagaElMesSiguiente(pago) {
-  if (pago.kind !== "ingreso" || quincenaDePago(pago) !== 2) return false;
+/**
+ * La quincena del 30 abre el presupuesto del mes siguiente: van con él lo que
+ * se cobra a fin de mes y los gastos del 30 y el 31, que salen de ese dinero.
+ * Un gasto de esos días pagado con la del 15 se queda en su mes.
+ */
+function cuentaParaElMesSiguiente(pago) {
+  if (quincenaDePago(pago) !== 2) return false;
   const dia = Number(pago.day_of_month);
-  return !dia || dia >= 15;
+  return pago.kind === "ingreso" ? !dia || dia >= 15 : dia >= 30;
 }
 
 export function mesAnterior({ anio, mes }) {
@@ -94,8 +98,8 @@ export function mesAnterior({ anio, mes }) {
 }
 
 /**
- * El presupuesto de un mes: sus gastos, y el dinero con que se cubren, que es
- * la quincena del 30 del mes anterior más la del 15 del propio mes.
+ * El presupuesto de un mes va del 30 del mes anterior al 29 del propio, y se
+ * cubre con las dos quincenas que llegan en ese tramo.
  *
  * Cada pago lleva su `periodo` real: el sueldo del 30 de diciembre se ve en
  * enero, pero se marca como recibido en diciembre.
@@ -113,7 +117,7 @@ export function pagosDelPresupuesto(filas, estados, periodo) {
     filas
       .filter((fila) => tocaEsteMes(fila, cuando.anio, cuando.mes))
       .flatMap((fila) => pagosDelMes(fila, porClave.get(clave(fila.id, cuando))))
-      .filter((pago) => pagaElMesSiguiente(pago) === delAnterior)
+      .filter((pago) => cuentaParaElMesSiguiente(pago) === delAnterior)
       .map((pago) => ({ ...pago, periodo: cuando }))
       .sort((a, b) => Number(a.day_of_month ?? 0) - Number(b.day_of_month ?? 0));
 

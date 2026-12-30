@@ -556,11 +556,13 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
   const quincenal = valores.frecuencia === "quincenal";
   const porCiclos = valores.frecuencia in CICLOS;
 
-  // Misma regla que el servidor: lo cobrado a fin de mes paga el siguiente.
+  // Misma regla que el servidor: la quincena del 30 abre el mes siguiente.
   const dia = Number(valores.dia);
-  const pagaElSiguiente =
-    valores.tipo === "ingreso" &&
-    (quincenal || (valores.quincenaElegida === "2" ? !dia || dia >= 15 : !valores.quincenaElegida && dia >= 25));
+  const elegida = valores.quincenaElegida;
+  const cuentaParaElSiguiente =
+    valores.tipo === "ingreso"
+      ? quincenal || (elegida === "2" ? !dia || dia >= 15 : !elegida && dia >= 25)
+      : elegida !== "1" && Number(quincenal ? valores.segundoDia : valores.dia) >= 30;
 
   const cambiarFrecuencia = (evento) => {
     const frecuencia = evento.target.value;
@@ -660,7 +662,7 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
         </div>
         {porCiclos && (
           <p className="tenue" style={{ marginTop: 0 }} aria-live="polite">
-            {pagaElSiguiente ? "Se recibe" : "Aparecerá"} cada año en {mesesDelCiclo(valores.frecuencia, Number(valores.mesInicio)).join(", ")}.
+            {!cuentaParaElSiguiente ? "Aparecerá" : valores.tipo === "ingreso" ? "Se recibe" : "Se paga"} cada año en {mesesDelCiclo(valores.frecuencia, Number(valores.mesInicio)).join(", ")}.
           </p>
         )}
 
@@ -688,9 +690,11 @@ function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
           </Campo>
         </div>
 
-        {pagaElSiguiente && (
+        {cuentaParaElSiguiente && (
           <p className="tenue" style={{ marginTop: 0 }} aria-live="polite">
-            Lo que llega a fin de mes cuenta para el presupuesto del mes siguiente.
+            {valores.tipo === "ingreso"
+              ? "Lo que llega a fin de mes cuenta para el presupuesto del mes siguiente."
+              : "Lo del 30 y el 31 sale de la quincena del 30, así que cuenta para el presupuesto del mes siguiente."}
           </p>
         )}
 
