@@ -140,7 +140,7 @@ async function importarPresupuesto() {
 
     const tipo = sinAcentos(fila.tipo) === "ingreso" ? "ingreso" : "gasto";
     const pago = sinAcentos(fila.pago).startsWith("auto") ? "automatico" : "manual";
-    const frecuencia = { mensual: "mensual", bimestral: "bimestral", trimestral: "trimestral", semestral: "semestral", anual: "anual" }[
+    const frecuencia = { quincenal: "quincenal", mensual: "mensual", bimestral: "bimestral", trimestral: "trimestral", semestral: "semestral", anual: "anual" }[
       sinAcentos(fila.frecuencia)
     ] ?? "mensual";
 

@@ -4,15 +4,14 @@ import { audit } from "../audit.js";
 import { collection, createDocument, createUpsertDocument, transaction } from "../db/index.js";
 import { badRequest, notFound } from "../http/errors.js";
 import { requireRole } from "../auth/guard.js";
+import { camposDelPago, FRECUENCIAS, mesInicial, pagosDelMes, tocaEsteMes } from "../domain/budget.js";
 import { normalizarPeriodo } from "../domain/dates.js";
 import { parseAmountToCents } from "../domain/money.js";
 
-const FRECUENCIAS = new Set(["mensual", "bimestral", "trimestral", "semestral", "anual"]);
 const TIPOS = new Set(["ingreso", "gasto"]);
 const MODOS = new Set(["automatico", "manual"]);
 const ESTADOS = new Set(["pendiente", "pagado", "omitido"]);
 const MONEDAS = new Set(["COP", "USD"]);
-const MESES_POR_FRECUENCIA = { mensual: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
 
 function conceptoPublico(fila) {
   return {
@@ -22,6 +21,11 @@ function conceptoPublico(fila) {
     centavos: Number(fila.amount_cents),
     moneda: fila.currency,
     frecuencia: fila.frequency,
+    mesInicio: mesInicial(fila),
+    // `dia` es el del pago que se muestra; estos dos, los del plan.
+    primerDia: fila.first_day === undefined ? fila.day_of_month : fila.first_day,
+    segundoDia: fila.second_day ?? null,
+    quincena: fila.quincena ?? undefined,
     tipo: fila.kind,
     pago: fila.payment_mode,
     notas: fila.notes,
@@ -34,12 +38,11 @@ function conceptoPublico(fila) {
   };
 }
 
-function tocaEsteMes(fila, anio, mes) {
-  const paso = MESES_POR_FRECUENCIA[fila.frequency] ?? 1;
-  if (paso === 1) return true;
-  const alta = new Date(fila.created_at);
-  const mesesDesdeElAlta = (anio - alta.getUTCFullYear()) * 12 + (mes - (alta.getUTCMonth() + 1));
-  return mesesDesdeElAlta >= 0 && mesesDesdeElAlta % paso === 0;
+/** El segundo pago de un quincenal va después del primero. */
+function comprobarQuincena({ frequency, day_of_month: primero, second_day: segundo }) {
+  if (frequency === "quincenal" && primero && segundo && Number(segundo) <= Number(primero)) {
+    throw badRequest("El segundo pago debe ser un día posterior al primero.");
+  }
 }
 
 function validarConcepto(cuerpo, { parcial = false } = {}) {
@@ -58,8 +61,18 @@ function validarConcepto(cuerpo, { parcial = false } = {}) {
     const dia = Number(cuerpo.dia);
     if (!Number.isInteger(dia) || dia < 1 || dia > 31) problemas.push("El día debe estar entre 1 y 31.");
   }
+  if (cuerpo.segundoDia !== undefined && cuerpo.segundoDia !== null) {
+    const dia = Number(cuerpo.segundoDia);
+    if (!Number.isInteger(dia) || dia < 1 || dia > 31) problemas.push("El día del segundo pago debe estar entre 1 y 31.");
+  }
+  if (cuerpo.mesInicio !== undefined && cuerpo.mesInicio !== null) {
+    const mes = Number(cuerpo.mesInicio);
+    if (!Number.isInteger(mes) || mes < 1 || mes > 12) problemas.push("El mes inicial debe estar entre 1 y 12.");
+  }
   return problemas;
 }
+
+const numeroONulo = (valor) => (valor === undefined || valor === null ? null : Number(valor));
 
 export default async function budgetRoutes(app) {
   const items = collection("budget_items");
@@ -86,15 +99,9 @@ export default async function budgetRoutes(app) {
     const porId = new Map(estados.map((row) => [row.budget_item_id, row]));
     const delMes = rows
       .filter((row) => row.active && tocaEsteMes(row, periodo.anio, periodo.mes))
-      .map((row) => {
-        const estado = porId.get(row.id);
-        return {
-          ...row,
-          estado: estado?.status ?? "pendiente",
-          centavos_mes: estado?.amount_cents ?? null,
-          paid_on: estado?.paid_on ?? null,
-        };
-      });
+      .flatMap((row) => pagosDelMes(row, porId.get(row.id)))
+      // Las dos quincenas de un concepto se intercalan con el resto por fecha.
+      .sort((a, b) => Number(a.day_of_month ?? 0) - Number(b.day_of_month ?? 0));
 
     const suma = (tipo) => delMes.filter((row) => row.kind === tipo)
       .reduce((total, row) => total + Number(row.centavos_mes ?? row.amount_cents), 0);
@@ -128,11 +135,14 @@ export default async function budgetRoutes(app) {
       amount_cents: parseAmountToCents(cuerpo.importe),
       currency: String(cuerpo.moneda ?? "COP").toUpperCase(),
       frequency: cuerpo.frecuencia,
+      start_month: numeroONulo(cuerpo.mesInicio),
+      second_day: numeroONulo(cuerpo.segundoDia),
       kind: cuerpo.tipo,
       payment_mode: cuerpo.pago,
       notes: cuerpo.notas ?? null,
       active: true,
     });
+    comprobarQuincena(item);
     await items.insertOne(item);
     await audit(request, { action: "presupuesto.creado", entity: "budget_item", entityId: item.id, meta: { concepto: cuerpo.concepto } });
     return { concepto: conceptoPublico(item) };
@@ -152,10 +162,14 @@ export default async function budgetRoutes(app) {
     if (cuerpo.dia !== undefined) cambios.day_of_month = cuerpo.dia === null || cuerpo.dia === "" ? null : cuerpo.dia;
     if (cuerpo.importe !== undefined) cambios.amount_cents = parseAmountToCents(cuerpo.importe);
     if (cuerpo.frecuencia !== undefined) cambios.frequency = cuerpo.frecuencia;
+    if (cuerpo.mesInicio !== undefined) cambios.start_month = numeroONulo(cuerpo.mesInicio);
+    if (cuerpo.segundoDia !== undefined) cambios.second_day = numeroONulo(cuerpo.segundoDia);
     if (cuerpo.tipo !== undefined) cambios.kind = cuerpo.tipo;
     if (cuerpo.pago !== undefined) cambios.payment_mode = cuerpo.pago;
     if (cuerpo.notas !== undefined) cambios.notes = String(cuerpo.notas) || null;
     if (cuerpo.activo !== undefined) cambios.active = Boolean(cuerpo.activo);
+
+    comprobarQuincena({ ...item, ...cambios });
 
     const updated = await items.findOneAndUpdate({ id: item.id }, { $set: cambios }, { returnDocument: "after" });
     await audit(request, {
@@ -175,10 +189,16 @@ export default async function budgetRoutes(app) {
   app.put("/api/presupuesto/:id/:anio/:mes", async (request) => {
     const periodo = normalizarPeriodo(request.params.anio, request.params.mes);
     if (!periodo) throw badRequest("El año o el mes no son válidos.");
-    const { estado = "pagado", importe, pagadoEl, notas } = request.body ?? {};
+    const { estado = "pagado", importe, pagadoEl, notas, quincena } = request.body ?? {};
     if (!ESTADOS.has(estado)) throw badRequest("El estado debe ser pendiente, pagado u omitido.");
     const item = await items.findOne({ id: request.params.id });
     if (!item) throw notFound("Ese concepto no existe.");
+
+    if (quincena !== undefined && quincena !== null) {
+      if (quincena !== 1 && quincena !== 2) throw badRequest("La quincena debe ser 1 o 2.");
+      if (item.frequency !== "quincenal") throw badRequest("Ese concepto no se paga por quincenas.");
+    }
+    const campos = camposDelPago(quincena);
 
     const centavos = importe === undefined || importe === null || importe === "" ? null : parseAmountToCents(importe);
     if (importe !== undefined && importe !== null && importe !== "" && (centavos === null || centavos <= 0)) {
@@ -192,10 +212,10 @@ export default async function budgetRoutes(app) {
       filter,
       {
         $set: {
-          status: estado,
-          amount_cents: centavos,
-          paid_on: estado === "pagado" ? (pagadoEl ?? now.toISOString().slice(0, 10)) : null,
-          notes: notas ?? null,
+          [campos.estado]: estado,
+          [campos.centavos]: centavos,
+          [campos.pagadoEl]: estado === "pagado" ? (pagadoEl ?? now.toISOString().slice(0, 10)) : null,
+          [campos.notas]: notas ?? null,
           updated_by: request.user.id,
           updated_at: now,
         },
@@ -208,9 +228,13 @@ export default async function budgetRoutes(app) {
       action: "presupuesto.estado",
       entity: "budget_item",
       entityId: item.id,
-      meta: { ...periodo, estado, concepto: item.concept },
+      meta: { ...periodo, estado, concepto: item.concept, ...(quincena ? { quincena } : {}) },
     });
-    return { estado: period.status, pagadoEl: period.paid_on, centavos: period.amount_cents };
+    return {
+      estado: period[campos.estado],
+      pagadoEl: period[campos.pagadoEl],
+      centavos: period[campos.centavos],
+    };
   });
 
   app.delete("/api/presupuesto/:id", { preHandler: requireRole("owner") }, async (request) => {

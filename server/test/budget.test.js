@@ -136,6 +136,99 @@ describe("presupuesto fijo", () => {
     const anual = dentroDeSeis.json().conceptos.find((c) => c.concepto === "Suscripciones Camilo");
     assert.equal(anual, undefined, "un concepto anual no toca seis meses después");
   });
+
+  const crear = (payload) =>
+    app.inject({
+      method: "POST",
+      url: "/api/presupuesto",
+      headers: { cookie },
+      payload: { importe: "100000", tipo: "gasto", pago: "manual", ...payload },
+    });
+  const delMes = async (anio, mes) =>
+    (await app.inject({ method: "GET", url: `/api/presupuesto?anio=${anio}&mes=${mes}`, headers: { cookie } })).json();
+  const mesesDe = async (concepto) => {
+    const meses = [];
+    for (let mes = 1; mes <= 12; mes += 1) {
+      if ((await delMes(2030, mes)).conceptos.some((c) => c.concepto === concepto)) meses.push(mes);
+    }
+    return meses;
+  };
+
+  it("reparte cada frecuencia desde el mes inicial elegido", async () => {
+    for (const [frecuencia, mesInicio, esperados] of [
+      ["bimestral", 2, [2, 4, 6, 8, 10, 12]],
+      ["trimestral", 11, [2, 5, 8, 11]],
+      ["semestral", 9, [3, 9]],
+      ["anual", 5, [5]],
+    ]) {
+      const alta = await crear({ concepto: `Ciclo ${frecuencia}`, frecuencia, mesInicio });
+      assert.equal(alta.json().concepto.mesInicio, mesInicio);
+      assert.deepEqual(await mesesDe(`Ciclo ${frecuencia}`), esperados, frecuencia);
+    }
+  });
+
+  it("permite corregir el mes inicial después", async () => {
+    const { concepto } = (await crear({ concepto: "Seguro", frecuencia: "anual", mesInicio: 1 })).json();
+    const cambio = await app.inject({
+      method: "PATCH",
+      url: `/api/presupuesto/${concepto.id}`,
+      headers: { cookie },
+      payload: { mesInicio: 8 },
+    });
+    assert.equal(cambio.statusCode, 200);
+    assert.deepEqual(await mesesDe("Seguro"), [8]);
+  });
+
+  it("sin mes inicial, cuenta desde el alta como hasta ahora", async () => {
+    const { concepto } = (await crear({ concepto: "Antiguo", frecuencia: "semestral" })).json();
+    const alta = new Date().getUTCMonth() + 1;
+    assert.equal(concepto.mesInicio, alta);
+    assert.deepEqual(await mesesDe("Antiguo"), [alta, ((alta + 5) % 12) + 1].sort((a, b) => a - b));
+  });
+
+  it("lleva las dos quincenas por separado y suma ambas", async () => {
+    const antes = (await delMes(2030, 1)).resumen;
+    const { concepto } = (
+      await crear({ concepto: "Empleada", frecuencia: "quincenal", dia: 15, segundoDia: 30 })
+    ).json();
+    const quincenas = async (mes) =>
+      (await delMes(2030, mes)).conceptos.filter((c) => c.concepto === "Empleada");
+
+    assert.deepEqual((await quincenas(1)).map((c) => [c.quincena, c.dia]), [[1, 15], [2, 30]]);
+    assert.equal((await delMes(2030, 1)).resumen.gastosPlaneados - antes.gastosPlaneados, 20_000_000);
+
+    const marcar = (payload) =>
+      app.inject({ method: "PUT", url: `/api/presupuesto/${concepto.id}/2030/1`, headers: { cookie }, payload });
+
+    // La segunda primero: el documento del mes nace sin estado de la primera.
+    const segunda = await marcar({ estado: "pagado", importe: "120000", quincena: 2 });
+    assert.equal(segunda.json().centavos, 12_000_000);
+    assert.deepEqual((await quincenas(1)).map((c) => c.estadoDelMes), ["pendiente", "pagado"]);
+
+    await marcar({ estado: "pagado", quincena: 1 });
+    await marcar({ estado: "pendiente", quincena: 2 });
+    assert.deepEqual((await quincenas(1)).map((c) => c.estadoDelMes), ["pagado", "pendiente"]);
+    assert.deepEqual((await quincenas(2)).map((c) => c.estadoDelMes), ["pendiente", "pendiente"]);
+  });
+
+  it("rechaza meses, días y quincenas que no valen", async () => {
+    for (const payload of [
+      { frecuencia: "anual", mesInicio: 13 },
+      { frecuencia: "quincenal", dia: 15, segundoDia: 32 },
+      { frecuencia: "quincenal", dia: 20, segundoDia: 5 },
+    ]) {
+      assert.equal((await crear({ concepto: "Mal", ...payload })).statusCode, 400, JSON.stringify(payload));
+    }
+
+    const { concepto } = (await crear({ concepto: "Cada mes", frecuencia: "mensual" })).json();
+    const res = await app.inject({
+      method: "PUT",
+      url: `/api/presupuesto/${concepto.id}/2030/1`,
+      headers: { cookie },
+      payload: { estado: "pagado", quincena: 2 },
+    });
+    assert.equal(res.statusCode, 400);
+  });
 });
 
 describe("deudas y deudores", () => {
