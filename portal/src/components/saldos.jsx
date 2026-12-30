@@ -115,7 +115,6 @@ export function FormularioAbono({ saldo, ruta, textos, alCerrar, alGuardar }) {
         <div className="acciones">
           <button className="principal" type="submit" disabled={enviando}>
             {enviando ? "Registrando…" : textos.boton}
-            <span className="flecha">→</span>
           </button>
           <button type="button" onClick={alCerrar}>
             Cancelar
@@ -162,7 +161,7 @@ export function HistorialAbonos({ saldo, ruta, clave, textos, alCerrar, alCambia
             <Kpi etiqueta="Restante" centavos={-actual.restanteCentavos} moneda={actual.moneda} />
           </div>
 
-          <Panel esquinas plano style={{ marginBottom: 16 }}>
+          <Panel plano style={{ marginBottom: 16 }}>
             <div className="tenue" style={{ marginBottom: 6 }}>
               {actual.porcentaje}% cubierto
               {actual.tipo === "cuotas" && ` · ${actual.pagadas} de ${actual.cuotas} cuotas`}
@@ -197,7 +196,7 @@ export function HistorialAbonos({ saldo, ruta, clave, textos, alCerrar, alCambia
                         <span className="tenue">{abono.notas ?? ""}</span>
                       </td>
                       <td>
-                        <button className="icono" title="Deshacer este abono" onClick={() => deshacer(abono)}>
+                        <button className="icono" title="Deshacer este abono" aria-label="Deshacer este abono" onClick={() => deshacer(abono)}>
                           <Undo2 size={13} />
                         </button>
                       </td>
@@ -225,18 +224,60 @@ export function HistorialAbonos({ saldo, ruta, clave, textos, alCerrar, alCambia
   );
 }
 
-/** Columna de avance: cuánto se lleva cubierto y cuánto falta. */
-export function Avance({ saldo, textoLibre }) {
+/** Una deuda o un cobro: el anillo dice cuánto va, la cifra grande cuánto falta. */
+export function TarjetaSaldo({ saldo, nombre, etiquetas, textos, cerrado, children }) {
   return (
-    <>
-      <div className="tenue">
-        {saldo.tipo === "cuotas"
-          ? `${saldo.pagadas} / ${saldo.cuotas} cuotas`
-          : textoLibre}
-        {" · "}
-        {saldo.porcentaje}%
+    <article className={`saldo ${cerrado ? "saldo--cerrado" : ""}`.trim()}>
+      <div className="saldo__cabeza">
+        <div>
+          <h3>{nombre}</h3>
+          <div className="saldo__etiquetas">{etiquetas}</div>
+        </div>
+        <div className="anillo" role="img" aria-label={`${saldo.porcentaje}% cubierto`}>
+          <svg viewBox="0 0 72 72" aria-hidden="true">
+            <circle cx="36" cy="36" r="31" pathLength="100" />
+            <circle
+              className="anillo__avance"
+              cx="36"
+              cy="36"
+              r="31"
+              pathLength="100"
+              style={{ "--resto": 100 - Math.min(Math.max(saldo.porcentaje, 0), 100) }}
+            />
+          </svg>
+          <span aria-hidden="true">{saldo.porcentaje}%</span>
+        </div>
       </div>
-      <Barra porcentaje={saldo.porcentaje} />
-    </>
+
+      <div className="saldo__cifra">
+        <small>{textos.restante}</small>
+        <strong>{dinero(saldo.restanteCentavos, saldo.moneda)}</strong>
+        {saldo.cuotaSugeridaCentavos > 0 && (
+          <span>cuota ≈ {dinero(saldo.cuotaSugeridaCentavos, saldo.moneda)}</span>
+        )}
+      </div>
+
+      <dl className="saldo__datos">
+        <div>
+          <dt>{textos.capital}</dt>
+          <dd>{dinero(saldo.centavos, saldo.moneda)}</dd>
+        </div>
+        <div>
+          <dt>{saldo.tipo === "cuotas" ? "Cuotas" : textos.abonado}</dt>
+          <dd>
+            {saldo.tipo === "cuotas"
+              ? `${saldo.pagadas} / ${saldo.cuotas}`
+              : dinero(saldo.abonadoCentavos, saldo.moneda)}
+          </dd>
+        </div>
+        <div>
+          <dt>Día</dt>
+          <dd>{saldo.dia ?? "—"}</dd>
+        </div>
+      </dl>
+      {saldo.notas && <p className="tenue">{saldo.notas}</p>}
+
+      <div className="saldo__acciones">{children}</div>
+    </article>
   );
 }

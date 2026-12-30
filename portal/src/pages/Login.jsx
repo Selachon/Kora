@@ -30,10 +30,6 @@ export default function Login() {
   return (
     <div className="entrada">
       <form className="entrada__caja aparece" onSubmit={enviar}>
-        <span className="panel__esquina tl" />
-        <span className="panel__esquina tr" />
-        <span className="panel__esquina bl" />
-        <span className="panel__esquina br" />
 
         <Logo className="entrada__marca" />
 
@@ -67,7 +63,6 @@ export default function Login() {
 
         <button className="principal" type="submit" disabled={enviando} style={{ width: "100%" }}>
           {enviando ? "Entrando…" : "Entrar"}
-          <span className="flecha">→</span>
         </button>
       </form>
     </div>

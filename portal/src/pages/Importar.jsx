@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { FileUp, ClipboardPaste } from "lucide-react";
 import { api, dinero, fechaLegible } from "../api.js";
-import { Aviso, Campo, Kpi, MetaLinea, Panel, SelectorPeriodo } from "../components/comunes.jsx";
+import { Aviso, CabeceraPagina, Campo, Kpi, Panel, SelectorPeriodo } from "../components/comunes.jsx";
 
 export default function Importar() {
   const hoy = new Date();
@@ -106,16 +106,19 @@ export default function Importar() {
 
   return (
     <>
-      <MetaLinea partes={["Importar", revision ? "revisión" : modo === "pdf" ? "extracto en PDF" : "tabla pegada"]} />
+      <CabeceraPagina
+        titulo={<>Importar <em>movimientos</em></>}
+        detalle="Nada se registra hasta que revises y confirmes."
+      />
 
-      <div className="cabecera-pagina">
-        <div>
-          <h1>
-            Importar <em>movimientos</em>
-          </h1>
-          <p>Nada se registra hasta que revises y confirmes.</p>
-        </div>
-      </div>
+      <ol className="pasos" aria-label="Pasos de la importación">
+        <li className={revision ? "hecho" : "actual"} aria-current={revision ? undefined : "step"}>
+          <span>1</span> {modo === "pdf" ? "Sube el extracto" : "Pega la tabla"}
+        </li>
+        <li className={revision ? "actual" : ""} aria-current={revision ? "step" : undefined}>
+          <span>2</span> Revisa y confirma
+        </li>
+      </ol>
 
       {error && <Aviso tipo="error">{error}</Aviso>}
 
@@ -127,13 +130,13 @@ export default function Importar() {
       )}
 
       {!revision && (
-        <Panel esquinas className="aparece">
-          <div className="acciones" style={{ marginBottom: 18 }}>
-            <button className={modo === "pdf" ? "principal" : ""} onClick={() => setModo("pdf")}>
-              <FileUp size={14} /> Extracto en PDF
+        <Panel className="aparece">
+          <div className="segmentado segmentado--opciones" role="group" aria-label="Cómo importar">
+            <button type="button" aria-pressed={modo === "pdf"} onClick={() => setModo("pdf")}>
+              <FileUp size={16} /> Extracto en PDF
             </button>
-            <button className={modo === "pegar" ? "principal" : ""} onClick={() => setModo("pegar")}>
-              <ClipboardPaste size={14} /> Pegar una tabla
+            <button type="button" aria-pressed={modo === "pegar"} onClick={() => setModo("pegar")}>
+              <ClipboardPaste size={16} /> Pegar una tabla
             </button>
           </div>
 
@@ -147,7 +150,7 @@ export default function Importar() {
                 ))}
               </select>
             </Campo>
-            <div className="filtros" style={{ margin: 0 }}>
+            <div className="filtros">
               <SelectorPeriodo {...periodo} alCambiar={setPeriodo} />
             </div>
           </div>
@@ -251,7 +254,7 @@ function Revision({ revision, trabajando, alConfirmar, alCancelar }) {
 
   return (
     <>
-      <div className="rejilla aparece" style={{ marginBottom: 16 }}>
+      <div className="kpis aparece">
         <Kpi etiqueta="Nuevos" numero={resumen.nuevos} tono="" />
         <Kpi etiqueta="Repetidos" numero={resumen.duplicados} tono="" />
         <Kpi etiqueta="Con problemas" numero={resumen.invalidos} tono="" />
@@ -273,7 +276,7 @@ function Revision({ revision, trabajando, alConfirmar, alCancelar }) {
           <summary style={{ cursor: "pointer" }}>
             {sinReconocer.length} línea(s) que parecían un movimiento y no se pudieron leer
           </summary>
-          <ul style={{ fontSize: 12, fontFamily: "var(--f-mono)", color: "var(--ink-3)" }}>
+          <ul style={{ fontSize: 13, fontFamily: "var(--f-mono)", color: "var(--ink-3)" }}>
             {sinReconocer.slice(0, 40).map((linea, indice) => (
               <li key={indice}>
                 {linea.texto} <em>({linea.motivo})</em>
@@ -321,7 +324,7 @@ function Revision({ revision, trabajando, alConfirmar, alCancelar }) {
                   <td>
                     <input
                       type="checkbox"
-                      style={{ width: "auto" }}
+                      aria-label={`Incluir la fila ${fila.indice + 1}`}
                       disabled={invalida || (duplicada && !incluirDuplicados)}
                       checked={!invalida && !excluida && (!duplicada || incluirDuplicados)}
                       onChange={() => alternar(fila.indice)}
@@ -368,7 +371,6 @@ function Revision({ revision, trabajando, alConfirmar, alCancelar }) {
           onClick={() => alConfirmar(elegidas, incluirDuplicados ? "insertar" : "omitir")}
         >
           {trabajando ? "Registrando…" : `Confirmar ${elegidas.length} movimiento(s)`}
-          <span className="flecha">→</span>
         </button>
         <button onClick={alCancelar}>Cancelar</button>
       </div>

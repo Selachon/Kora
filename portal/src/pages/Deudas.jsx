@@ -6,8 +6,8 @@
 import { useState } from "react";
 import { Check, Coins, History, Plus } from "lucide-react";
 import { api, dinero } from "../api.js";
-import { Aviso, Campo, Cargando, Kpi, MetaLinea, Modal, TablaVacia } from "../components/comunes.jsx";
-import { Avance, FormularioAbono, HistorialAbonos } from "../components/saldos.jsx";
+import { Aviso, CabeceraPagina, Campo, Cargando, Kpi, Modal } from "../components/comunes.jsx";
+import { FormularioAbono, HistorialAbonos, TarjetaSaldo } from "../components/saldos.jsx";
 import { useDatos } from "../hooks.js";
 
 // Vocabulario de cada lado. El modelo es el mismo, pero "abonar a una deuda" y
@@ -77,26 +77,15 @@ export default function Deudas() {
 
   return (
     <>
-      <MetaLinea
-        partes={[
-          "Deudas",
-          `${resumen.activas} activas`,
-          `${cobros.pendientes} por cobrar`,
-        ]}
+      <CabeceraPagina
+        titulo={<>Deudas y <em>deudores</em></>}
+        datos={[`${resumen.activas} activas`, `${cobros.pendientes} por cobrar`]}
+        detalle="Lo que debes y lo que te deben, por cuotas o abonando libre."
       />
-
-      <div className="cabecera-pagina">
-        <div>
-          <h1>
-            Deudas y <em>deudores</em>
-          </h1>
-          <p>Lo que debes y lo que te deben, por cuotas o abonando libre.</p>
-        </div>
-      </div>
 
       {(error || errorCarga) && <Aviso tipo="error">{error ?? errorCarga}</Aviso>}
 
-      <div className="rejilla aparece" style={{ marginBottom: 22 }}>
+      <div className="kpis aparece">
         <Kpi
           etiqueta="Saldo pendiente de tus deudas"
           centavos={-resumen.restanteCentavos}
@@ -122,183 +111,119 @@ export default function Deudas() {
         />
       </div>
 
-      <div className="entre" style={{ marginBottom: 10 }}>
+      <div className="seccion-cabeza">
         <h2>Lo que debes</h2>
         <button onClick={() => setCreando("deuda")}>
           <Plus size={14} /> Nueva deuda
         </button>
       </div>
 
-      <div className="tabla-envoltura aparece" style={{ marginBottom: 30 }}>
-        <table>
-          <thead>
-            <tr>
-              <th>Concepto</th>
-              <th className="num">Capital</th>
-              <th className="num">Día</th>
-              <th>Avance</th>
-              <th className="num">Restante</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {deudas.deudas.length === 0 ? (
-              <TablaVacia columnas={6} texto="No tienes deudas registradas." />
-            ) : (
-              deudas.deudas.map((deuda) => (
-                <tr key={deuda.id} style={{ opacity: deuda.activa && !deuda.saldada ? 1 : 0.55 }}>
-                  <td>
-                    {deuda.concepto}
-                    <div className="tenue">
-                      <span className="etiqueta" style={{ marginRight: 6 }}>
-                        {deuda.tipo === "cuotas" ? "por cuotas" : "abono libre"}
-                      </span>
-                      {deuda.saldada && <span className="etiqueta etiqueta--ok">saldada</span>}
-                    </div>
-                    {deuda.notas && <div className="tenue">{deuda.notas}</div>}
-                  </td>
-                  <td className="num">{dinero(deuda.centavos, deuda.moneda)}</td>
-                  <td className="num">{deuda.dia ?? "—"}</td>
-                  <td style={{ minWidth: 150 }}>
-                    <Avance
-                      saldo={deuda}
-                      textoLibre={`${dinero(deuda.abonadoCentavos, deuda.moneda)} abonado`}
-                    />
-                  </td>
-                  <td className={`num ${deuda.saldada ? "positivo" : "negativo"}`}>
-                    {dinero(deuda.restanteCentavos, deuda.moneda)}
-                    {deuda.cuotaSugeridaCentavos > 0 && (
-                      <div className="tenue">cuota ≈ {dinero(deuda.cuotaSugeridaCentavos, deuda.moneda)}</div>
-                    )}
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: 2 }}>
-                      {!deuda.saldada && (
-                        <button
-                          className="icono"
-                          title="Registrar un abono por el importe que sea"
-                          onClick={() => abrirAbono(deuda, "deuda")}
-                        >
-                          <Coins size={14} />
-                        </button>
-                      )}
-                      {!deuda.saldada && deuda.tipo === "cuotas" && deuda.pendientes > 0 && (
-                        <button
-                          className="icono"
-                          title={`Pagué la cuota (${dinero(deuda.cuotaSugeridaCentavos, deuda.moneda)})`}
-                          onClick={() => accion(() => api.post(`/api/deudas/${deuda.id}/cuota`))}
-                        >
-                          <Check size={14} />
-                        </button>
-                      )}
-                      <button
-                        className="icono"
-                        title="Ver el historial de abonos"
-                        onClick={() => abrirHistorial(deuda, "deuda")}
-                      >
-                        <History size={14} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      {deudas.deudas.length === 0 ? (
+        <p className="panel vacio">No tienes deudas registradas.</p>
+      ) : (
+        <div className="saldos aparece">
+          {deudas.deudas.map((deuda) => (
+            <TarjetaSaldo
+              key={deuda.id}
+              saldo={deuda}
+              nombre={deuda.concepto}
+              cerrado={!deuda.activa || deuda.saldada}
+              textos={{ restante: "Restante", capital: "Capital", abonado: "Abonado" }}
+              etiquetas={
+                <>
+                  <span className="etiqueta">{deuda.tipo === "cuotas" ? "por cuotas" : "abono libre"}</span>
+                  {deuda.saldada && <span className="etiqueta etiqueta--ok">saldada</span>}
+                </>
+              }
+            >
+                {!deuda.saldada && (
+                  <button
+                    className="chico chico--accion"
+                    title="Registrar un abono por el importe que sea"
+                    onClick={() => abrirAbono(deuda, "deuda")}
+                  >
+                    <Coins size={15} /> Abonar
+                  </button>
+                )}
+                {!deuda.saldada && deuda.tipo === "cuotas" && deuda.pendientes > 0 && (
+                  <button
+                    className="chico"
+                    title={`Pagué la cuota (${dinero(deuda.cuotaSugeridaCentavos, deuda.moneda)})`}
+                    onClick={() => accion(() => api.post(`/api/deudas/${deuda.id}/cuota`))}
+                  >
+                    <Check size={15} /> Pagar cuota
+                  </button>
+                )}
+                <button
+                  className="icono"
+                  title="Ver el historial de abonos"
+                  aria-label="Ver el historial de abonos"
+                  onClick={() => abrirHistorial(deuda, "deuda")}
+                >
+                  <History size={14} />
+                </button>
+            </TarjetaSaldo>
+          ))}
+        </div>
+      )}
 
-      <div className="entre" style={{ marginBottom: 10 }}>
+      <div className="seccion-cabeza">
         <h2>Lo que te deben</h2>
         <button onClick={() => setCreando("deudor")}>
           <Plus size={14} /> Nuevo deudor
         </button>
       </div>
 
-      <div className="tabla-envoltura aparece">
-        <table>
-          <thead>
-            <tr>
-              <th>Deudor</th>
-              <th className="num">Le prestaste</th>
-              <th className="num">Día</th>
-              <th>Avance</th>
-              <th className="num">Falta</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {deudores.deudores.length === 0 ? (
-              <TablaVacia columnas={6} texto="Nadie te debe nada registrado." />
-            ) : (
-              deudores.deudores.map((deudor) => (
-                <tr key={deudor.id} style={{ opacity: deudor.estado === "pendiente" ? 1 : 0.55 }}>
-                  <td>
-                    {deudor.deudor}
-                    <div className="tenue">
-                      <span className="etiqueta" style={{ marginRight: 6 }}>
-                        {deudor.tipo === "cuotas" ? "por cuotas" : "abono libre"}
-                      </span>
-                      <span
-                        className={`etiqueta ${deudor.estado === "cobrado" ? "etiqueta--ok" : ""}`}
-                      >
-                        {deudor.estado}
-                      </span>
-                    </div>
-                    {deudor.notas && <div className="tenue">{deudor.notas}</div>}
-                  </td>
-                  <td className="num">{dinero(deudor.centavos, deudor.moneda)}</td>
-                  <td className="num">{deudor.dia ?? "—"}</td>
-                  <td style={{ minWidth: 150 }}>
-                    <Avance
-                      saldo={deudor}
-                      textoLibre={`${dinero(deudor.abonadoCentavos, deudor.moneda)} recuperado`}
-                    />
-                  </td>
-                  <td className={`num ${deudor.saldada ? "positivo" : ""}`}>
-                    {dinero(deudor.restanteCentavos, deudor.moneda)}
-                    {deudor.cuotaSugeridaCentavos > 0 && (
-                      <div className="tenue">
-                        cuota ≈ {dinero(deudor.cuotaSugeridaCentavos, deudor.moneda)}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: 2 }}>
-                      {deudor.estado === "pendiente" && !deudor.saldada && (
-                        <button
-                          className="icono"
-                          title="Anotar un pago que te hizo"
-                          onClick={() => abrirAbono(deudor, "cobro")}
-                        >
-                          <Coins size={14} />
-                        </button>
-                      )}
-                      {deudor.estado === "pendiente" && !deudor.saldada && (
-                        <button
-                          className="icono"
-                          title="Ya me pagó todo"
-                          onClick={() =>
-                            accion(() => api.patch(`/api/deudores/${deudor.id}`, { estado: "cobrado" }))
-                          }
-                        >
-                          <Check size={14} />
-                        </button>
-                      )}
-                      <button
-                        className="icono"
-                        title="Ver el historial de pagos"
-                        onClick={() => abrirHistorial(deudor, "cobro")}
-                      >
-                        <History size={14} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      {deudores.deudores.length === 0 ? (
+        <p className="panel vacio">Nadie te debe nada registrado.</p>
+      ) : (
+        <div className="saldos aparece">
+          {deudores.deudores.map((deudor) => (
+            <TarjetaSaldo
+              key={deudor.id}
+              saldo={deudor}
+              nombre={deudor.deudor}
+              cerrado={deudor.estado !== "pendiente"}
+              textos={{ restante: "Falta", capital: "Le prestaste", abonado: "Recuperado" }}
+              etiquetas={
+                <>
+                  <span className="etiqueta">{deudor.tipo === "cuotas" ? "por cuotas" : "abono libre"}</span>
+                  <span className={`etiqueta ${deudor.estado === "cobrado" ? "etiqueta--ok" : ""}`}>{deudor.estado}</span>
+                </>
+              }
+            >
+                {deudor.estado === "pendiente" && !deudor.saldada && (
+                  <button
+                    className="chico chico--accion"
+                    title="Anotar un pago que te hizo"
+                    onClick={() => abrirAbono(deudor, "cobro")}
+                  >
+                    <Coins size={15} /> Anotar pago
+                  </button>
+                )}
+                {deudor.estado === "pendiente" && !deudor.saldada && (
+                  <button
+                    className="chico"
+                    title="Ya me pagó todo"
+                    onClick={() =>
+                      accion(() => api.patch(`/api/deudores/${deudor.id}`, { estado: "cobrado" }))
+                    }
+                  >
+                    <Check size={15} /> Pagó todo
+                  </button>
+                )}
+                <button
+                  className="icono"
+                  title="Ver el historial de pagos"
+                  aria-label="Ver el historial de pagos"
+                  onClick={() => abrirHistorial(deudor, "cobro")}
+                >
+                  <History size={14} />
+                </button>
+            </TarjetaSaldo>
+          ))}
+        </div>
+      )}
 
       {creando && (
         <FormularioSaldo

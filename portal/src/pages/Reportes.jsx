@@ -6,9 +6,9 @@ import { api, dinero, nombreMes } from "../api.js";
 import { useSesion } from "../sesion.js";
 import {
   Aviso,
+  CabeceraPagina,
   Cargando,
   Kpi,
-  MetaLinea,
   NotaTasa,
   Panel,
   SelectorEquivalencia,
@@ -74,25 +74,18 @@ export default function Reportes() {
 
   return (
     <>
-      <MetaLinea
-        partes={["Reportes", `${nombreMes(periodo.mes)} ${periodo.anio}`, moneda, cerrado ? "cerrado" : "borrador"]}
-      />
-
-      <div className="cabecera-pagina">
-        <div>
-          <h1>
-            Reporte de <em>{nombreMes(periodo.mes)}</em>
-            {cerrado && (
-              <span className="etiqueta etiqueta--ok" style={{ marginLeft: 12, verticalAlign: "middle" }}>
-                cerrado
-              </span>
-            )}
-          </h1>
-          <p>
-            {totales.movimientos} movimiento(s) en {moneda} · {totales.periodo.dias} días
-          </p>
-        </div>
-        <div className="filtros" style={{ margin: 0 }}>
+      <CabeceraPagina
+        titulo={
+          <>
+            Reporte de <em>{nombreMes(periodo.mes)}</em> {periodo.anio}
+            <span className={`etiqueta ${cerrado ? "etiqueta--ok" : ""}`}>
+              {cerrado ? "cerrado" : "borrador"}
+            </span>
+          </>
+        }
+        detalle={`${totales.movimientos} movimiento(s) en ${moneda} · ${totales.periodo.dias} días`}
+      >
+        <div className="filtros">
           <SelectorPeriodo {...periodo} alCambiar={setPeriodo} />
           <SelectorMoneda
             moneda={moneda}
@@ -103,7 +96,7 @@ export default function Reportes() {
           />
           <SelectorEquivalencia moneda={moneda} convertirA={convertirA} alCambiar={setConvertirA} />
         </div>
-      </div>
+      </CabeceraPagina>
 
       {error && <Aviso tipo="error">{error}</Aviso>}
       {mensaje && <Aviso tipo="ok">{mensaje}</Aviso>}
@@ -114,10 +107,10 @@ export default function Reportes() {
         </Aviso>
       )}
 
-      <div className="rejilla aparece" style={{ marginBottom: 22 }}>
+      <div className="kpis kpis--principal aparece">
+        <Kpi destacado etiqueta="Total" centavos={totales.totalCentavos} moneda={moneda} />
         <Kpi etiqueta="Ingresos" centavos={totales.ingresosCentavos} moneda={moneda} />
         <Kpi etiqueta="Gastos" centavos={totales.gastosCentavos} moneda={moneda} />
-        <Kpi etiqueta="Total" centavos={totales.totalCentavos} moneda={moneda} />
         <Kpi
           etiqueta="Promedio diario libre"
           centavos={totales.promedioDiarioCentavos}
@@ -128,12 +121,10 @@ export default function Reportes() {
 
       {equivalencia && (
         <Panel
-          esquinas
-          className="aparece"
+          className="aparece bloque"
           titulo={`El mismo mes visto en ${equivalencia.moneda}`}
-          style={{ marginBottom: 22 }}
         >
-          <div className="rejilla">
+          <div className="kpis kpis--dentro">
             <Kpi etiqueta="Ingresos" centavos={equivalencia.ingresosCentavos} moneda={equivalencia.moneda} />
             <Kpi etiqueta="Gastos" centavos={equivalencia.gastosCentavos} moneda={equivalencia.moneda} />
             <Kpi etiqueta="Total" centavos={equivalencia.totalCentavos} moneda={equivalencia.moneda} />
@@ -147,7 +138,7 @@ export default function Reportes() {
         </Panel>
       )}
 
-      <div className="acciones" style={{ marginBottom: 22 }}>
+      <div className="acciones bloque">
         {!cerrado ? (
           <button
             className="principal"
@@ -186,13 +177,13 @@ export default function Reportes() {
         <button onClick={() => window.print()}>Imprimir / PDF</button>
       </div>
 
-      <div className="rejilla aparece" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(330px, 1fr))" }}>
+      <div className="rejilla rejilla--ancha aparece bloque">
         <TablaPivot titulo="Gastos" filas={totales.gastos} total={totales.gastosCentavos} moneda={moneda} />
         <TablaPivot titulo="Ingresos" filas={totales.ingresos} total={totales.ingresosCentavos} moneda={moneda} />
       </div>
 
-      <div className="rejilla aparece" style={{ marginTop: 22 }}>
-        <Panel esquinas titulo={<><Paperclip size={13} style={{ verticalAlign: "-2px" }} /> Extractos del mes</>}>
+      <div className="rejilla aparece bloque">
+        <Panel titulo={<><Paperclip size={13} style={{ verticalAlign: "-2px" }} /> Extractos del mes</>}>
           {extractos.length === 0 ? (
             <p className="tenue">Sin extractos adjuntos.</p>
           ) : (
@@ -209,7 +200,7 @@ export default function Reportes() {
                         className="discreto"
                         onClick={() => api.descargar(`/api/extractos/${extracto.id}/archivo`)}
                       >
-                        abrir
+                        Abrir
                       </button>
                     </td>
                   </tr>
@@ -219,7 +210,7 @@ export default function Reportes() {
           )}
         </Panel>
 
-        <Panel esquinas titulo="Notas del mes">
+        <Panel titulo="Notas del mes">
           <textarea
             aria-label="Notas del mes"
             value={notas}
@@ -244,7 +235,7 @@ export default function Reportes() {
         </Panel>
 
         {comparativa && (
-          <Panel esquinas titulo="Mes anterior">
+          <Panel titulo="Mes anterior">
             <p className="tenue" style={{ marginTop: 0 }}>
               {nombreMes(comparativa.periodo.mes)} de {comparativa.periodo.anio}
             </p>
@@ -272,9 +263,11 @@ export default function Reportes() {
         )}
       </div>
 
-      <h2 style={{ margin: "30px 0 12px" }}>Todos los meses</h2>
+      <div className="seccion-cabeza">
+        <h2>Todos los meses</h2>
+      </div>
       <div className="tabla-envoltura aparece">
-        <table>
+        <table className="tabla-apilable">
           <thead>
             <tr>
               <th>Mes</th>
@@ -294,15 +287,18 @@ export default function Reportes() {
                   setMoneda(fila.moneda);
                 }}
               >
-                <td>
-                  {nombreMes(fila.mes)} {fila.anio}
+                <td className="celda-titulo">
+                  {/* El clic burbujea hasta la fila; el botón la hace alcanzable con teclado. */}
+                  <button type="button" className="enlace">
+                    {nombreMes(fila.mes)} {fila.anio}
+                  </button>
                 </td>
-                <td className="tenue">{fila.moneda}</td>
-                <td className="num">{fila.movimientos}</td>
-                <td className={`num ${fila.netoCentavos < 0 ? "negativo" : "positivo"}`}>
+                <td className="tenue celda-dato">{fila.moneda}</td>
+                <td className="num celda-dato" data-etiqueta="Movimientos">{fila.movimientos}</td>
+                <td className={`num celda-valor ${fila.netoCentavos < 0 ? "negativo" : "positivo"}`}>
                   {dinero(fila.netoCentavos, fila.moneda)}
                 </td>
-                <td>
+                <td className="celda-dato">
                   <span className={`etiqueta ${fila.estado === "cerrado" ? "etiqueta--ok" : ""}`}>
                     {fila.estado === "sin-reporte" ? "sin cerrar" : fila.estado}
                   </span>
@@ -318,7 +314,7 @@ export default function Reportes() {
 
 function TablaPivot({ titulo, filas, total, moneda }) {
   return (
-    <Panel esquinas titulo={titulo} extra={<span className="mono-uppr">{filas.length} categorías</span>}>
+    <Panel titulo={titulo} extra={<span className="apunte">{filas.length} categorías</span>}>
       <table className="tabla-limpia">
         <tbody>
           {filas.length === 0 ? (

@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
   AlertTriangle,
@@ -11,12 +11,14 @@ import {
   Grid2X2,
   LayoutDashboard,
   LogOut,
+  Menu,
   Moon,
   RefreshCw,
   Settings,
   Sun,
   Upload,
   Wallet,
+  X,
   Landmark,
   ServerCog,
 } from "lucide-react";
@@ -57,23 +59,84 @@ async function cargarAnalitica() {
 const Analitica = lazy(cargarAnalitica);
 const Infraestructura = lazy(() => import("./pages/Infraestructura.jsx"));
 
+// El menú se agrupa por lo que se viene a hacer. `barra` marca las secciones que
+// en el teléfono quedan siempre a la vista, en la barra inferior.
 const MENU_FINANZAS = [
-  { a: "/finanzas", texto: "Resumen", Icono: LayoutDashboard },
-  { a: "/finanzas/analitica", texto: "Analítica", Icono: ChartNoAxesCombined },
-  { a: "/finanzas/movimientos", texto: "Movimientos", Icono: ArrowLeftRight },
-  { a: "/finanzas/importar", texto: "Importar", Icono: Upload },
-  { a: "/finanzas/reportes", texto: "Reportes", Icono: FileText },
-  { a: "/finanzas/presupuesto", texto: "Presupuesto", Icono: Wallet },
-  { a: "/finanzas/deudas", texto: "Deudas", Icono: Landmark },
-  { a: "/finanzas/ajustes", texto: "Ajustes", Icono: Settings },
+  { opciones: [{ a: "/finanzas", texto: "Resumen", Icono: LayoutDashboard, barra: true }] },
+  {
+    grupo: "Día a día",
+    opciones: [
+      { a: "/finanzas/movimientos", texto: "Movimientos", Icono: ArrowLeftRight, barra: true },
+      { a: "/finanzas/importar", texto: "Importar", Icono: Upload },
+    ],
+  },
+  {
+    grupo: "Compromisos",
+    opciones: [
+      { a: "/finanzas/presupuesto", texto: "Presupuesto", Icono: Wallet, barra: true },
+      { a: "/finanzas/deudas", texto: "Deudas", Icono: Landmark, barra: true },
+    ],
+  },
+  {
+    grupo: "Análisis",
+    opciones: [
+      { a: "/finanzas/analitica", texto: "Analítica", Icono: ChartNoAxesCombined },
+      { a: "/finanzas/reportes", texto: "Reportes", Icono: FileText },
+    ],
+  },
+  {
+    grupo: "Configuración",
+    opciones: [{ a: "/finanzas/ajustes", texto: "Ajustes", Icono: Settings }],
+  },
 ];
 
 const MENU_INFRAESTRUCTURA = [
-  { a: "/infraestructura", texto: "Estado general", Icono: ServerCog },
-  { a: "/infraestructura/invitados", texto: "CT y VMs", Icono: Boxes },
-  { a: "/infraestructura/almacenamiento", texto: "Almacenamiento", Icono: Database },
-  { a: "/infraestructura/actividad", texto: "Actividad", Icono: Activity },
+  {
+    opciones: [
+      { a: "/infraestructura", texto: "Estado general", corto: "Estado", Icono: ServerCog, barra: true },
+      { a: "/infraestructura/invitados", texto: "CT y VMs", Icono: Boxes, barra: true },
+      { a: "/infraestructura/almacenamiento", texto: "Almacenamiento", corto: "Discos", Icono: Database, barra: true },
+      { a: "/infraestructura/actividad", texto: "Actividad", Icono: Activity, barra: true },
+    ],
+  },
 ];
+
+/** El resaltado del menú viaja de una sección a otra en vez de saltar. */
+function useIndicador(ruta) {
+  const menuRef = useRef(null);
+  const [marca, setMarca] = useState(null);
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return undefined;
+
+    const medir = () => {
+      const activo = menu.querySelector(".nav-enlace.activo");
+      setMarca(activo ? { top: activo.offsetTop, height: activo.offsetHeight } : null);
+    };
+
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(menu);
+    return () => observador.disconnect();
+  }, [ruta]);
+
+  return [menuRef, marca];
+}
+
+function EnlaceMenu({ opcion, className, texto, tamano, alPulsar }) {
+  return (
+    <NavLink
+      to={opcion.a}
+      end={opcion.a === "/finanzas" || opcion.a === "/infraestructura"}
+      className={({ isActive }) => `${className} ${isActive ? "activo" : ""}`}
+      onClick={alPulsar}
+    >
+      <opcion.Icono size={tamano} />
+      <span>{texto}</span>
+    </NavLink>
+  );
+}
 
 const RUTAS_ANTERIORES = [
   ["/analitica", "/finanzas/analitica"],
@@ -178,10 +241,20 @@ export default function App() {
   const { usuario, cargando, salir } = useSesion();
   const ubicacion = useLocation();
   const [tema, setTema] = useState(temaInicial);
+  const [menuAbierto, setMenuAbierto] = useState(false);
+
+  const [menuRef, marca] = useIndicador(usuario ? ubicacion.pathname : null);
 
   useEffect(() => {
     aplicarTema(tema);
   }, [tema]);
+
+  useEffect(() => {
+    if (!menuAbierto) return undefined;
+    const alPulsar = (evento) => evento.key === "Escape" && setMenuAbierto(false);
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, [menuAbierto]);
 
   if (cargando) return <Cargando texto="Abriendo el portal" />;
   if (!usuario) return <Login />;
@@ -205,65 +278,106 @@ export default function App() {
   const esInfraestructura = ubicacion.pathname.startsWith("/infraestructura");
   const menu = esInfraestructura ? MENU_INFRAESTRUCTURA : MENU_FINANZAS;
 
+  const espacio = esInfraestructura ? "Infraestructura" : "Finanzas";
+  const cerrarMenu = () => setMenuAbierto(false);
+
   return (
     <div className={`app ${esInfraestructura ? "app--infra" : ""}`}>
-      {/* Retícula de fondo, la misma del sitio público. */}
-      <div className="reticula" aria-hidden="true">
-        {Array.from({ length: 8 }, (_, i) => (
-          <span key={i} />
-        ))}
-      </div>
+      <a className="saltar" href="#contenido">Saltar al contenido</a>
 
-      <nav className="lateral">
+      <header className="barra-superior">
+        <Logo />
+        <span>{espacio}</span>
+      </header>
+
+      <nav id="menu" ref={menuRef} className={`lateral ${menuAbierto ? "lateral--abierto" : ""}`} aria-label={espacio}>
         <div className="marca">
           <Logo />
-          <span className="marca__sub">{esInfraestructura ? "Infraestructura" : "Finanzas"}</span>
+          <button className="icono marca__cerrar" onClick={cerrarMenu} aria-label="Cerrar el menú">
+            <X size={20} />
+          </button>
         </div>
 
-        <Link to="/" className="selector-portales-trigger">
-          <Grid2X2 size={14} />
-          <span>Todos los portales</span>
-          <span aria-hidden="true">↗</span>
+        <Link to="/" className="cambiar-portal" onClick={cerrarMenu}>
+          <span>
+            <small>Estás en</small>
+            {espacio}
+          </span>
+          <span className="cambiar-portal__accion">
+            <Grid2X2 size={15} /> Cambiar
+          </span>
         </Link>
 
-        {menu.map((opcion) => (
-          <NavLink
-            key={opcion.a}
-            to={opcion.a}
-            end={opcion.a === "/finanzas" || opcion.a === "/infraestructura"}
-            className={({ isActive }) => `nav-enlace ${isActive ? "activo" : ""}`}
-          >
-            <opcion.Icono size={14} />
-            {opcion.texto}
-          </NavLink>
+        {marca && (
+          <span
+            className="nav-indicador"
+            style={{ height: marca.height, transform: `translateY(${marca.top}px)` }}
+            aria-hidden="true"
+          />
+        )}
+
+        {menu.map(({ grupo, opciones }) => (
+          <div className="nav-grupo" key={grupo ?? "inicio"}>
+            {grupo && <span className="nav-grupo__titulo">{grupo}</span>}
+            {opciones.map((opcion) => (
+              <EnlaceMenu
+                key={opcion.a}
+                opcion={opcion}
+                texto={opcion.texto}
+                tamano={18}
+                className="nav-enlace"
+                alPulsar={cerrarMenu}
+              />
+            ))}
+          </div>
         ))}
 
         <div className="lateral-pie">
           <div className="lateral-pie__quien">
             {usuario.nombre}
-            <div className="mono-uppr" style={{ marginTop: 3 }}>
-              {usuario.rol === "owner" ? "Propietario" : "Asesor"}
-            </div>
+            <small>{usuario.rol === "owner" ? "Propietario" : "Asesor"}</small>
           </div>
-          <div className="acciones">
-            <button
-              className="icono"
-              onClick={cambiarTema}
-              aria-label={tema === "claro" ? "Cambiar a tema oscuro" : "Cambiar a tema claro"}
-              title="Cambiar tema"
-            >
-              {tema === "claro" ? <Moon size={14} /> : <Sun size={14} />}
-            </button>
-            <button className="discreto" onClick={salir}>
-              <LogOut size={13} /> Salir
-            </button>
-          </div>
+          <button className="discreto" onClick={cambiarTema}>
+            {tema === "claro" ? <Moon size={16} /> : <Sun size={16} />}
+            {tema === "claro" ? "Tema oscuro" : "Tema claro"}
+          </button>
+          <button className="discreto" onClick={salir}>
+            <LogOut size={16} /> Salir
+          </button>
         </div>
       </nav>
 
-      <main className="contenido">
+      {menuAbierto && <div className="lateral-fondo" onClick={cerrarMenu} aria-hidden="true" />}
+
+      <main id="contenido" className="contenido" tabIndex={-1}>
         <Vistas />
       </main>
+
+      <nav className="barra-inferior" aria-label="Accesos principales">
+        {menu
+          .flatMap(({ opciones }) => opciones)
+          .filter((opcion) => opcion.barra)
+          .map((opcion) => (
+            <EnlaceMenu
+              key={opcion.a}
+              opcion={opcion}
+              texto={opcion.corto ?? opcion.texto}
+              tamano={20}
+              className="barra-inferior__enlace"
+              alPulsar={cerrarMenu}
+            />
+          ))}
+        <button
+          type="button"
+          className="barra-inferior__enlace"
+          onClick={() => setMenuAbierto((abierto) => !abierto)}
+          aria-expanded={menuAbierto}
+          aria-controls="menu"
+        >
+          <Menu size={20} />
+          <span>Menú</span>
+        </button>
+      </nav>
     </div>
   );
 }

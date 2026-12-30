@@ -28,7 +28,7 @@ import {
   YAxis,
 } from "recharts";
 import { api } from "../api.js";
-import { Aviso, Cargando, Kpi, MetaLinea, NumeroAnimado, Panel } from "../components/comunes.jsx";
+import { Aviso, CabeceraPagina, Cargando, Kpi, NumeroAnimado, Panel } from "../components/comunes.jsx";
 
 const RANGOS = ["1h", "6h", "24h", "7d", "30d", "90d", "1a"];
 const FECHA_HORA = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "medium" });
@@ -96,7 +96,7 @@ function useInfraestructura(rango) {
 
 function RangoControl({ valor, alCambiar }) {
   return (
-    <div className="infra-rangos" aria-label="Rango del histórico">
+    <div className="infra-rangos" role="group" aria-label="Rango del histórico">
       {RANGOS.map((rango) => (
         <button key={rango} type="button" aria-pressed={valor === rango} onClick={() => alCambiar(rango)}>
           {rango}
@@ -131,6 +131,16 @@ function TooltipMetrica({ active, payload, label, formatter = (valor) => `${DECI
   );
 }
 
+function Leyenda({ series }) {
+  return (
+    <div className="chart-legend" aria-hidden="true">
+      {series.map(([nombre, color]) => (
+        <span key={nombre}><i style={{ background: `var(${color})` }} />{nombre}</span>
+      ))}
+    </div>
+  );
+}
+
 function GraficoNodo({ historial, rango }) {
   const puntos = historial.map((punto) => ({
     ...punto.node,
@@ -141,14 +151,14 @@ function GraficoNodo({ historial, rango }) {
     <Panel
       className="infra-grafico-principal"
       titulo="Pulso del nodo"
-      extra={<span className="mono-uppr">CPU · RAM · raíz</span>}
+      extra={<Leyenda series={[["CPU", "--infra-cyan"], ["RAM", "--infra-amber"], ["Raíz", "--infra-pink"]]} />}
     >
       {puntos.length < 2 ? (
         <div className="chart-empty">El histórico aparecerá después de los primeros snapshots.</div>
       ) : (
         <div className="chart-frame chart-frame--infra">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={puntos} margin={{ top: 10, right: 8, bottom: 0, left: -22 }}>
+            <AreaChart data={puntos} margin={{ top: 10, right: 8, bottom: 0, left: -10 }}>
               <defs>
                 <linearGradient id="infraCpu" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--infra-cyan)" stopOpacity={0.34} />
@@ -160,8 +170,8 @@ function GraficoNodo({ historial, rango }) {
                 </linearGradient>
               </defs>
               <CartesianGrid stroke="var(--hair)" vertical={false} />
-              <XAxis dataKey="at" stroke="var(--ink-3)" tickLine={false} axisLine={false} minTickGap={34} fontSize={9} />
-              <YAxis domain={[0, 100]} stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={9} tickFormatter={(v) => `${v}%`} />
+              <XAxis dataKey="at" stroke="var(--ink-3)" tickLine={false} axisLine={false} minTickGap={34} fontSize={12} />
+              <YAxis domain={[0, 100]} stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={12} tickFormatter={(v) => `${v}%`} />
               <Tooltip content={<TooltipMetrica />} />
               <Area type="monotone" dataKey="cpuPercent" name="CPU" stroke="var(--infra-cyan)" fill="url(#infraCpu)" strokeWidth={2} isAnimationActive />
               <Area type="monotone" dataKey="memoryPercent" name="RAM" stroke="var(--infra-amber)" fill="url(#infraMem)" strokeWidth={2} isAnimationActive />
@@ -207,7 +217,7 @@ function Capacidad({ valor, tono }) {
 
 function Topologia({ snapshot, sample }) {
   return (
-    <Panel titulo="Topología viva" extra={<span className="mono-uppr">{snapshot.guests.length} invitados</span>}>
+    <Panel titulo="Topología viva" extra={<span className="apunte">{snapshot.guests.length} invitados</span>}>
       <div className="infra-topologia">
         <div className="infra-nodo">
           <span><Server size={26} /></span>
@@ -216,7 +226,6 @@ function Topologia({ snapshot, sample }) {
             <strong>{sample.node.name}</strong>
             <em>{DECIMAL.format(sample.node.cpuPercent)}% CPU · {DECIMAL.format(sample.node.memoryPercent)}% RAM</em>
           </div>
-          <i className="infra-nodo__pulso" aria-hidden="true" />
         </div>
         <div className="infra-conexiones" aria-hidden="true"><i /><i /><i /></div>
         <div className="infra-invitados-mapa">
@@ -237,7 +246,7 @@ function TablaInvitados({ guests, onSelect }) {
   return (
     <div className="tabla-envoltura infra-tabla-invitados">
       <table>
-        <thead><tr><th>Invitado</th><th>Estado</th><th>CPU</th><th>Memoria</th><th>Disco</th><th>Red ↓ / ↑</th></tr></thead>
+        <thead><tr><th>Invitado</th><th>Estado</th><th className="num">CPU</th><th className="num">Memoria</th><th className="num">Disco</th><th className="num">Red ↓ / ↑</th></tr></thead>
         <tbody>
           {guests.map((guest) => (
             <tr key={guest.id} onClick={() => onSelect?.(guest.id)} tabIndex={onSelect ? 0 : undefined}>
@@ -262,7 +271,7 @@ function Resumen({ datos, rango }) {
 
   return (
     <>
-      <div className="rejilla infra-kpis aparece">
+      <div className="kpis aparece">
         <Kpi etiqueta="CPU · Iroha" numero={sample.node.cpuPercent} sufijo="%" pie={`${sample.node.load1.toFixed(2)} carga${sample.node.temperatureMax === null ? "" : ` · ${DECIMAL.format(sample.node.temperatureMax)} °C`}`} />
         <Kpi etiqueta="Memoria" numero={sample.node.memoryPercent} sufijo="%" pie={`${bytes(snapshot.nodeResources[0]?.mem)} de ${bytes(snapshot.nodeResources[0]?.maxmem)}`} />
         <Kpi etiqueta={`Capacidad · ${maxStorage.name}`} numero={maxStorage.usedPercent} sufijo="%" pie={`${bytes(maxStorage.used)} utilizados`} tono={maxStorage.usedPercent >= 80 ? "negativo" : ""} />
@@ -271,7 +280,7 @@ function Resumen({ datos, rango }) {
 
       <div className="infra-resumen-grid aparece">
         <GraficoNodo historial={datos.history} rango={rango} />
-        <Panel titulo="Alertas activas" extra={<span className="mono-uppr">{datos.alerts.length}</span>}>
+        <Panel titulo="Alertas activas" extra={<span className="apunte">{datos.alerts.length}</span>}>
           <Alertas alertas={datos.alerts} compacto />
         </Panel>
       </div>
@@ -292,7 +301,7 @@ function Resumen({ datos, rango }) {
       </div>
 
       <section className="infra-seccion aparece">
-        <div className="infra-seccion__head"><h2>Invitados</h2><span>{activos} activos · {snapshot.guests.length - activos} detenidos</span></div>
+        <div className="seccion-cabeza"><h2>Invitados</h2><span>{activos} activos · {snapshot.guests.length - activos} detenidos</span></div>
         <TablaInvitados guests={sample.guests} />
       </section>
     </>
@@ -334,13 +343,14 @@ function DetalleGuest({ guest, sample, rango }) {
         <div><span>Uptime</span><strong>{duracion(sample.uptime)}</strong></div>
       </div>
 
+      <Leyenda series={[["CPU", "--infra-cyan"], ["RAM", "--infra-amber"], ["Disco", "--infra-pink"]]} />
       <div className="chart-frame chart-frame--guest">
         {chart.length < 2 ? <div className="chart-empty">Esperando histórico del invitado.</div> : (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chart} margin={{ top: 12, right: 5, bottom: 0, left: -25 }}>
+            <AreaChart data={chart} margin={{ top: 12, right: 5, bottom: 0, left: -16 }}>
               <CartesianGrid stroke="var(--hair)" vertical={false} />
-              <XAxis dataKey="at" stroke="var(--ink-3)" tickLine={false} axisLine={false} minTickGap={30} fontSize={8} />
-              <YAxis domain={[0, 100]} stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={8} />
+              <XAxis dataKey="at" stroke="var(--ink-3)" tickLine={false} axisLine={false} minTickGap={30} fontSize={12} />
+              <YAxis domain={[0, 100]} stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={12} />
               <Tooltip content={<TooltipMetrica />} />
               <Area type="monotone" dataKey="cpuPercent" name="CPU" stroke="var(--infra-cyan)" fill="transparent" strokeWidth={2} />
               <Area type="monotone" dataKey="memoryPercent" name="RAM" stroke="var(--infra-amber)" fill="transparent" strokeWidth={2} />
@@ -392,7 +402,7 @@ function Invitados({ datos, rango }) {
   return (
     <div className="infra-inventario aparece">
       <aside className="infra-inventario__lista">
-        <div className="infra-busqueda"><Search size={14} /><input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar CT o VM" /></div>
+        <div className="infra-busqueda"><Search size={14} /><input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar CT o VM" aria-label="Buscar CT o VM" /></div>
         <div className="infra-filtros">
           {[['todos', 'Todos'], ['lxc', 'CT'], ['qemu', 'VM'], ['running', 'Activos'], ['stopped', 'Detenidos']].map(([id, nombre]) => (
             <button key={id} type="button" aria-pressed={filtro === id} onClick={() => setFiltro(id)}>{nombre}</button>
@@ -438,13 +448,13 @@ function Almacenamiento({ datos }) {
       </div>
 
       <div className="infra-resumen-grid aparece">
-        <Panel titulo="Capacidad comparada" extra={<span className="mono-uppr">GiB</span>}>
+        <Panel titulo="Capacidad comparada (GiB)" extra={<Leyenda series={[["Usado", "--infra-amber"], ["Libre", "--infra-cyan"]]} />}>
           <div className="chart-frame chart-frame--storage">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={barras} layout="vertical" margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
                 <CartesianGrid stroke="var(--hair)" horizontal={false} />
-                <XAxis type="number" stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={9} />
-                <YAxis type="category" dataKey="name" width={74} stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={9} />
+                <XAxis type="number" stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={12} />
+                <YAxis type="category" dataKey="name" width={96} stroke="var(--ink-3)" tickLine={false} axisLine={false} fontSize={12} />
                 <Tooltip content={<TooltipMetrica formatter={(v) => `${DECIMAL.format(v)} GiB`} />} />
                 <Bar dataKey="used" stackId="capacidad" name="Usado" fill="var(--infra-amber)" isAnimationActive />
                 <Bar dataKey="free" stackId="capacidad" name="Libre" fill="var(--infra-cyan)" opacity={0.42} isAnimationActive />
@@ -462,7 +472,7 @@ function Almacenamiento({ datos }) {
       </div>
 
       <section className="infra-seccion aparece">
-        <div className="infra-seccion__head"><h2>Discos físicos</h2><span>{discos.length} dispositivos</span></div>
+        <div className="seccion-cabeza"><h2>Discos físicos</h2><span>{discos.length} dispositivos</span></div>
         <div className="infra-discos">
           {discos.map((disk) => (
             <article key={disk.devpath}>
@@ -492,7 +502,7 @@ function ActividadVista({ datos }) {
   return (
     <>
       <div className="infra-resumen-grid aparece">
-        <Panel titulo="Alertas y hallazgos" extra={<span className="mono-uppr">{datos.alerts.length} activos</span>}>
+        <Panel titulo="Alertas y hallazgos" extra={<span className="apunte">{datos.alerts.length} activos</span>}>
           <Alertas alertas={datos.alerts} />
         </Panel>
         <Panel titulo="Estado operativo" extra={<Activity size={15} />}>
@@ -513,7 +523,7 @@ function ActividadVista({ datos }) {
             )) : <div className="vacio">Todavía no hay cambios registrados.</div>}
           </div>
         </Panel>
-        <Panel titulo="Tareas recientes" extra={<span className="mono-uppr">{node.tasks.length}</span>}>
+        <Panel titulo="Tareas recientes" extra={<span className="apunte">{node.tasks.length}</span>}>
           <div className="infra-tareas">
             {node.tasks.length ? node.tasks.map((task) => (
               <div key={task.upid}><span className={`infra-estado infra-estado--${task.status === "OK" ? "running" : task.endtime ? "stopped" : "available"}`}>{task.status}</span><strong>{task.type}</strong><small>{task.vmid || task.node} · {task.starttime ? FECHA_HORA.format(new Date(task.starttime * 1000)) : "—"}</small></div>
@@ -526,7 +536,7 @@ function ActividadVista({ datos }) {
         <Panel titulo="Servicios con atención" extra={<Server size={15} />}>
           {serviciosMal.length ? <div className="infra-servicios">{serviciosMal.map((service) => <div key={service.name}><CircleOff size={14} /><span><strong>{service.name}</strong><small>{service.description}</small></span><em>{service.state}</em></div>)}</div> : <div className="infra-sin-alertas"><CheckCircle2 size={18} /> Todos los servicios reportados están activos</div>}
         </Panel>
-        <Panel titulo="Actualizaciones disponibles" extra={<span className="mono-uppr">{node.updates.length}</span>}>
+        <Panel titulo="Actualizaciones disponibles" extra={<span className="apunte">{node.updates.length}</span>}>
           <div className="infra-updates">
             {node.updates.slice(0, 16).map((update) => <div key={update.package}><strong>{update.package}</strong><span>{update.oldVersion || "—"} → {update.version}</span></div>)}
             {!node.updates.length && <div className="infra-sin-alertas"><CheckCircle2 size={18} /> Sistema al día</div>}
@@ -564,35 +574,35 @@ function ActividadVista({ datos }) {
 function SinConexion({ configured }) {
   return (
     <div className="infra-sin-conexion aparece">
-      <div className="infra-radar" aria-hidden="true"><span /><span /><Server size={30} /></div>
-      <span className="mono-uppr">Iroha · esperando señal</span>
+      <div className="infra-radar" aria-hidden="true"><Server size={30} /></div>
+      <span className="apunte">Iroha · esperando señal</span>
       <h1>Telemetría aún no conectada</h1>
       <p>{configured ? "Render está preparado y espera el primer snapshot del colector." : "Falta configurar el secreto de ingesta en Render."}</p>
     </div>
   );
 }
 
+const TITULOS = {
+  invitados: "CT y VMs",
+  almacenamiento: "Almacenamiento",
+  actividad: "Actividad",
+};
+
 export default function Infraestructura({ vista = "resumen" }) {
   const [rango, setRango] = useState("24h");
   const { datos, error, actualizando, recargar } = useInfraestructura(rango);
-  const titulos = {
-    resumen: ["Infraestructura", "Iroha", "Estado general"],
-    invitados: ["Infraestructura", "Iroha", "CT y VMs"],
-    almacenamiento: ["Infraestructura", "Iroha", "Almacenamiento"],
-    actividad: ["Infraestructura", "Iroha", "Actividad"],
-  };
 
   if (!datos && actualizando) return <Cargando texto="Sincronizando con Iroha" />;
   if (!datos && error) return <Aviso tipo="error">{error}</Aviso>;
 
   return (
     <>
-      <MetaLinea partes={titulos[vista]} />
-      <div className="cabecera-pagina infra-cabecera">
-        <div>
-          <h1>{vista === "resumen" ? "Iroha" : titulos[vista][2]} <em>/ PVE</em></h1>
-          <p>{datos?.state ? `Último snapshot: ${FECHA_HORA.format(new Date(datos.state.received_at))}` : "Colector Proxmox de solo lectura"}</p>
-        </div>
+      <CabeceraPagina
+        className="infra-cabecera"
+        titulo={vista === "resumen" ? <>Iroha <em>/ PVE</em></> : TITULOS[vista]}
+        datos={vista === "resumen" ? [] : ["Iroha / PVE"]}
+        detalle={datos?.state ? `Último snapshot: ${FECHA_HORA.format(new Date(datos.state.received_at))}` : "Colector Proxmox de solo lectura"}
+      >
         <div className="infra-controles">
           {datos?.state && <EstadoVivo datos={datos} />}
           <RangoControl valor={rango} alCambiar={setRango} />
@@ -600,7 +610,7 @@ export default function Infraestructura({ vista = "resumen" }) {
             <RefreshCw size={15} className={actualizando ? "girando" : ""} />
           </button>
         </div>
-      </div>
+      </CabeceraPagina>
 
       {error && <Aviso tipo="atencion">No se pudo actualizar: {error}. Se conserva el último snapshot.</Aviso>}
       {!datos?.state ? <SinConexion configured={datos?.configured} /> : (

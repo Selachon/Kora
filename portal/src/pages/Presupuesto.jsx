@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { Archive, ArchiveRestore, Check, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
-import { api, dinero, nombreMes } from "../api.js";
+import { api, dinero, MESES, nombreMes } from "../api.js";
 import {
   Aviso,
+  CabeceraPagina,
   Campo,
   Cargando,
   Kpi,
-  MetaLinea,
   ConfirmarBorrado,
   Modal,
   SelectorPeriodo,
@@ -16,6 +16,20 @@ import {
 } from "../components/comunes.jsx";
 import { useSesion } from "../sesion.js";
 import { useDatos } from "../hooks.js";
+
+/** Cada cuántos meses se repite lo que no toca todos los meses. */
+const CICLOS = { bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
+
+function mesesDelCiclo(frecuencia, mesInicio) {
+  const paso = CICLOS[frecuencia];
+  return MESES.filter((_, indice) => (indice + 1 - mesInicio + 12) % paso === 0);
+}
+
+function textoFrecuencia({ frecuencia, mesInicio, quincena }) {
+  if (quincena) return `${frecuencia} · ${quincena}.ª`;
+  if (!mesInicio) return frecuencia;
+  return `${frecuencia} · ${frecuencia === "anual" ? "" : "desde "}${nombreMes(mesInicio)}`;
+}
 
 export default function Presupuesto() {
   const hoy = new Date();
@@ -49,7 +63,10 @@ export default function Presupuesto() {
 
   const cambiarEstado = (concepto, estado) =>
     accion(() =>
-      api.put(`/api/presupuesto/${concepto.id}/${periodo.anio}/${periodo.mes}`, { estado }),
+      api.put(`/api/presupuesto/${concepto.id}/${periodo.anio}/${periodo.mes}`, {
+        estado,
+        quincena: concepto.quincena,
+      }),
     );
 
   // Retirar no borra: el concepto sale del plan del mes pero se puede recuperar.
@@ -58,43 +75,37 @@ export default function Presupuesto() {
 
   return (
     <>
-      <MetaLinea
-        partes={[
-          "Presupuesto",
+      <CabeceraPagina
+        titulo={<>Presupuesto <em>fijo</em></>}
+        datos={[
           `${nombreMes(periodo.mes)} ${periodo.anio}`,
-          datos?.resumen ? `${datos.resumen.pendientes} pendientes` : "cargando",
+          ...(datos?.resumen ? [`${datos.resumen.pendientes} pendientes`] : []),
         ]}
-      />
-
-      <div className="cabecera-pagina">
-        <div>
-          <h1>
-            Presupuesto <em>fijo</em>
-          </h1>
-          <p>Lo que se repite cada mes, con su estado de pago.</p>
-        </div>
-        <div className="acciones">
-          <div className="filtros" style={{ margin: 0 }}>
+        detalle="Lo que se repite cada mes, con su estado de pago."
+      >
+        <div className="acciones acciones--fin">
+          <div className="filtros">
             <SelectorPeriodo {...periodo} alCambiar={setPeriodo} />
           </div>
           <button className="principal" onClick={() => setCreando(true)}>
-            <Plus size={14} /> Nuevo concepto
+            <Plus size={16} /> Nuevo concepto
           </button>
         </div>
-      </div>
+      </CabeceraPagina>
 
       {(error || errorAccion) && <Aviso tipo="error">{error ?? errorAccion}</Aviso>}
 
       {datos?.resumen && (
-        <div className="rejilla aparece" style={{ marginBottom: 18 }}>
-          <Kpi etiqueta="Gastos planeados" centavos={-datos.resumen.gastosPlaneados} />
-          <Kpi etiqueta="Ingresos planeados" centavos={datos.resumen.ingresosPlaneados} />
+        <div className="kpis kpis--principal aparece">
           <Kpi
+            destacado
             etiqueta="Pendiente de pagar"
             centavos={datos.resumen.pendientesCentavos}
             pie={`${datos.resumen.pendientes} concepto(s) sin marcar`}
             tono=""
           />
+          <Kpi etiqueta="Gastos planeados" centavos={-datos.resumen.gastosPlaneados} />
+          <Kpi etiqueta="Ingresos planeados" centavos={datos.resumen.ingresosPlaneados} />
         </div>
       )}
 
@@ -102,7 +113,7 @@ export default function Presupuesto() {
         <Cargando />
       ) : (
         <div className="tabla-envoltura aparece">
-          <table>
+          <table className="tabla-apilable">
             <thead>
               <tr>
                 <th>Concepto</th>
@@ -124,44 +135,44 @@ export default function Presupuesto() {
                   const importe = concepto.centavosDelMes ?? concepto.centavos;
 
                   return (
-                    <tr key={concepto.id}>
-                      <td>
+                    <tr key={`${concepto.id}-${concepto.quincena ?? 0}`}>
+                      <td className="celda-titulo">
                         {concepto.concepto}
                         {concepto.notas && <div className="tenue">{concepto.notas}</div>}
                       </td>
-                      <td className="num">{concepto.dia ?? "—"}</td>
-                      <td className={`num ${concepto.tipo === "gasto" ? "negativo" : "positivo"}`}>
+                      <td className="num celda-dato" data-etiqueta="Día">{concepto.dia ?? "—"}</td>
+                      <td className={`num celda-valor ${concepto.tipo === "gasto" ? "negativo" : "positivo"}`}>
                         {dinero(importe, concepto.moneda)}
                         {concepto.centavosDelMes !== undefined &&
                           concepto.centavosDelMes !== concepto.centavos && (
                             <div className="tenue">plan: {dinero(concepto.centavos, concepto.moneda)}</div>
                           )}
                       </td>
-                      <td className="tenue">{concepto.frecuencia}</td>
-                      <td className="tenue">{concepto.tipo}</td>
-                      <td className="tenue">{concepto.pago}</td>
-                      <td>
+                      <td className="tenue celda-dato">{textoFrecuencia(concepto)}</td>
+                      <td className="tenue celda-dato">{concepto.tipo}</td>
+                      <td className="tenue celda-dato" data-etiqueta="Pago">{concepto.pago}</td>
+                      <td className="celda-dato">
                         <span className={`etiqueta ${pagado ? "etiqueta--ok" : "etiqueta--atencion"}`}>
                           {concepto.estadoDelMes}
                         </span>
                       </td>
-                      <td>
-                        <div style={{ display: "flex", gap: 2 }}>
+                      <td className="celda-acciones">
+                        <div className="acciones-fila">
                           {pagado ? (
                             <button
-                              className="icono"
+                              className="chico"
                               title="Marcar como pendiente"
                               onClick={() => cambiarEstado(concepto, "pendiente")}
                             >
-                              <Undo2 size={14} />
+                              <Undo2 size={15} /> Deshacer
                             </button>
                           ) : (
                             <button
-                              className="icono"
+                              className="chico chico--accion"
                               title="Marcar como pagado"
                               onClick={() => setMarcando(concepto)}
                             >
-                              <Check size={14} />
+                              <Check size={15} /> Marcar pagado
                             </button>
                           )}
                           <button
@@ -221,10 +232,10 @@ export default function Presupuesto() {
                       {concepto.notas && <div className="tenue">{concepto.notas}</div>}
                     </td>
                     <td className="num">{dinero(concepto.centavos, concepto.moneda)}</td>
-                    <td className="tenue">{concepto.frecuencia}</td>
+                    <td className="tenue">{textoFrecuencia(concepto)}</td>
                     <td className="tenue">{concepto.tipo}</td>
                     <td>
-                      <div style={{ display: "flex", gap: 2 }}>
+                      <div className="acciones-fila">
                         <button
                           className="icono"
                           title="Devolverlo al presupuesto"
@@ -274,6 +285,7 @@ export default function Presupuesto() {
       {(creando || editando) && (
         <FormularioConcepto
           concepto={editando}
+          mesVisible={periodo.mes}
           alCerrar={() => {
             setCreando(false);
             setEditando(null);
@@ -313,6 +325,7 @@ function MarcarPagado({ concepto, periodo, alCerrar, alGuardar }) {
         estado: "pagado",
         importe,
         pagadoEl,
+        quincena: concepto.quincena,
       });
       alGuardar();
     } catch (fallo) {
@@ -321,14 +334,17 @@ function MarcarPagado({ concepto, periodo, alCerrar, alGuardar }) {
   };
 
   return (
-    <Modal titulo={`Marcar "${concepto.concepto}" como pagado`} alCerrar={alCerrar}>
+    <Modal
+      titulo={`Marcar "${concepto.concepto}"${concepto.quincena ? ` (${concepto.quincena}.ª quincena)` : ""} como pagado`}
+      alCerrar={alCerrar}
+    >
       <form onSubmit={guardar}>
         {error && <Aviso tipo="error">{error}</Aviso>}
         <p className="tenue" style={{ marginTop: 0 }}>
           Si este mes costó distinto de lo planeado, corrige el valor: el plan no se toca.
         </p>
         <div className="campos">
-          <Campo etiqueta="Valor real del mes">
+          <Campo etiqueta="Valor real pagado">
             <input value={importe} onChange={(e) => setImporte(e.target.value)} required />
           </Campo>
           <Campo etiqueta="Fecha de pago">
@@ -349,11 +365,14 @@ function MarcarPagado({ concepto, periodo, alCerrar, alGuardar }) {
 }
 
 /** Sirve para crear y para editar: los campos son los mismos. */
-function FormularioConcepto({ concepto, alCerrar, alGuardar }) {
+function FormularioConcepto({ concepto, mesVisible, alCerrar, alGuardar }) {
   const editando = Boolean(concepto);
   const [valores, setValores] = useState({
     concepto: concepto?.concepto ?? "",
-    dia: concepto?.dia ? String(concepto.dia) : "",
+    // El del plan: en la segunda quincena, `dia` es el de ese pago.
+    dia: String(concepto?.primerDia ?? ""),
+    segundoDia: String(concepto?.segundoDia ?? ""),
+    mesInicio: String(concepto?.mesInicio ?? mesVisible),
     // Al editar se muestra el importe del PLAN, no el que se pagó este mes:
     // son cosas distintas y confundirlas reescribiría el presupuesto.
     importe: concepto ? String(concepto.centavos / 100) : "",
@@ -369,6 +388,21 @@ function FormularioConcepto({ concepto, alCerrar, alGuardar }) {
   const cambiar = (campo) => (evento) =>
     setValores((previos) => ({ ...previos, [campo]: evento.target.value }));
 
+  const quincenal = valores.frecuencia === "quincenal";
+  const porCiclos = valores.frecuencia in CICLOS;
+
+  const cambiarFrecuencia = (evento) => {
+    const frecuencia = evento.target.value;
+    setValores((previos) => ({
+      ...previos,
+      frecuencia,
+      // Lo habitual en una quincena, solo si no había ningún día puesto.
+      ...(frecuencia === "quincenal" && !previos.dia && !previos.segundoDia
+        ? { dia: "15", segundoDia: "30" }
+        : {}),
+    }));
+  };
+
   const enviar = async (evento) => {
     evento.preventDefault();
     setError(null);
@@ -376,7 +410,12 @@ function FormularioConcepto({ concepto, alCerrar, alGuardar }) {
 
     // El día se manda como null cuando se vacía, para poder quitárselo a un
     // concepto que deja de tener fecha fija.
-    const cuerpo = { ...valores, dia: valores.dia === "" ? null : valores.dia };
+    const cuerpo = {
+      ...valores,
+      dia: valores.dia === "" ? null : valores.dia,
+      segundoDia: quincenal && valores.segundoDia !== "" ? valores.segundoDia : null,
+      mesInicio: porCiclos ? Number(valores.mesInicio) : null,
+    };
 
     try {
       if (editando) {
@@ -405,11 +444,8 @@ function FormularioConcepto({ concepto, alCerrar, alGuardar }) {
         </Campo>
 
         <div className="campos">
-          <Campo etiqueta="Valor (siempre positivo)">
+          <Campo etiqueta={quincenal ? "Valor de cada quincena" : "Valor (siempre positivo)"}>
             <input value={valores.importe} onChange={cambiar("importe")} placeholder="2500000" required />
-          </Campo>
-          <Campo etiqueta="Día del mes">
-            <input value={valores.dia} onChange={cambiar("dia")} placeholder="13" />
           </Campo>
           <Campo etiqueta="Moneda">
             <select value={valores.moneda} onChange={cambiar("moneda")}>
@@ -420,19 +456,47 @@ function FormularioConcepto({ concepto, alCerrar, alGuardar }) {
         </div>
 
         <div className="campos">
-          <Campo etiqueta="Tipo">
-            <select value={valores.tipo} onChange={cambiar("tipo")}>
-              <option value="gasto">Gasto</option>
-              <option value="ingreso">Ingreso</option>
-            </select>
-          </Campo>
           <Campo etiqueta="Frecuencia">
-            <select value={valores.frecuencia} onChange={cambiar("frecuencia")}>
+            <select value={valores.frecuencia} onChange={cambiarFrecuencia}>
+              <option value="quincenal">Quincenal</option>
               <option value="mensual">Mensual</option>
               <option value="bimestral">Bimestral</option>
               <option value="trimestral">Trimestral</option>
               <option value="semestral">Semestral</option>
               <option value="anual">Anual</option>
+            </select>
+          </Campo>
+          {porCiclos && (
+            <Campo etiqueta={valores.frecuencia === "anual" ? "Mes de pago" : "Mes inicial"}>
+              <select className="select-mes" value={valores.mesInicio} onChange={cambiar("mesInicio")}>
+                {MESES.map((nombre, indice) => (
+                  <option key={nombre} value={indice + 1}>
+                    {nombre}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          )}
+          <Campo etiqueta={quincenal ? "Día del primer pago" : "Día del mes"}>
+            <input value={valores.dia} onChange={cambiar("dia")} placeholder="13" inputMode="numeric" />
+          </Campo>
+          {quincenal && (
+            <Campo etiqueta="Día del segundo pago">
+              <input value={valores.segundoDia} onChange={cambiar("segundoDia")} placeholder="30" inputMode="numeric" />
+            </Campo>
+          )}
+        </div>
+        {porCiclos && (
+          <p className="tenue" style={{ marginTop: 0 }} aria-live="polite">
+            Aparecerá cada año en {mesesDelCiclo(valores.frecuencia, Number(valores.mesInicio)).join(", ")}.
+          </p>
+        )}
+
+        <div className="campos">
+          <Campo etiqueta="Tipo">
+            <select value={valores.tipo} onChange={cambiar("tipo")}>
+              <option value="gasto">Gasto</option>
+              <option value="ingreso">Ingreso</option>
             </select>
           </Campo>
           <Campo etiqueta="Pago">

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { api } from "../api.js";
 import { useSesion } from "../sesion.js";
-import { Aviso, Campo, Cargando, MetaLinea, Modal, TablaVacia } from "../components/comunes.jsx";
+import { Aviso, CabeceraPagina, Campo, Cargando, Modal, TablaVacia } from "../components/comunes.jsx";
 import { useDatos } from "../hooks.js";
 
 const PESTANAS = [
@@ -22,20 +22,14 @@ export default function Ajustes() {
 
   return (
     <>
-      <MetaLinea partes={["Ajustes", visibles.find((v) => v.id === pestana)?.titulo ?? ""]} />
+      <CabeceraPagina titulo="Ajustes" detalle="Cuentas, reglas de clasificación y quién tiene acceso." />
 
-      <div className="cabecera-pagina">
-        <div>
-          <h1>Ajustes</h1>
-          <p>Cuentas, reglas de clasificación y quién tiene acceso.</p>
-        </div>
-      </div>
-
-      <div className="acciones" style={{ marginBottom: 20 }}>
+      <div className="pestanas" role="group" aria-label="Secciones de ajustes">
         {visibles.map((opcion) => (
           <button
             key={opcion.id}
-            className={pestana === opcion.id ? "principal" : ""}
+            type="button"
+            aria-pressed={pestana === opcion.id}
             onClick={() => setPestana(opcion.id)}
           >
             {opcion.titulo}
@@ -63,7 +57,7 @@ function Cuentas() {
   return (
     <>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      <div className="entre" style={{ marginBottom: 10 }}>
+      <div className="entre entre--intro">
         <p className="tenue" style={{ margin: 0 }}>
           La moneda de una cuenta no se puede cambiar después: los movimientos dependen de ella.
         </p>
@@ -107,7 +101,7 @@ function Cuentas() {
                         recargar();
                       }}
                     >
-                      {cuenta.activa ? "desactivar" : "activar"}
+                      {cuenta.activa ? "Desactivar" : "Activar"}
                     </button>
                   </td>
                 </tr>
@@ -217,7 +211,7 @@ function Reglas() {
       {(error || errorAccion) && <Aviso tipo="error">{error ?? errorAccion}</Aviso>}
       {mensaje && <Aviso tipo="ok">{mensaje}</Aviso>}
 
-      <div className="entre" style={{ marginBottom: 10 }}>
+      <div className="entre entre--intro">
         <p className="tenue" style={{ margin: 0 }}>
           Gana la regla con menor prioridad. Reclasificar solo toca los movimientos sin categoría.
         </p>
@@ -260,7 +254,7 @@ function Reglas() {
                       recargar();
                     }}
                   >
-                    {regla.activa ? "desactivar" : "activar"}
+                    {regla.activa ? "Desactivar" : "Activar"}
                   </button>
                 </td>
               </tr>
@@ -370,7 +364,7 @@ function Personas() {
         </Aviso>
       )}
 
-      <div className="entre" style={{ marginBottom: 10 }}>
+      <div className="entre entre--intro">
         <p className="tenue" style={{ margin: 0 }}>
           El propietario gestiona todo. El asesor registra y analiza, pero no borra ni gestiona
           cuentas de acceso.
@@ -421,7 +415,7 @@ function Personas() {
                         recargar();
                       }}
                     >
-                      reiniciar contraseña
+                      Reiniciar contraseña
                     </button>
                     <button
                       className="discreto"
@@ -430,7 +424,7 @@ function Personas() {
                         recargar();
                       }}
                     >
-                      {usuario.activo ? "desactivar" : "activar"}
+                      {usuario.activo ? "Desactivar" : "Activar"}
                     </button>
                   </div>
                 </td>

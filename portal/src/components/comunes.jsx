@@ -1,11 +1,11 @@
 // Piezas de interfaz que se repiten en todas las pantallas.
 //
-// Siguen el lenguaje visual del sitio público: esquinas vivas, líneas finas,
-// monoespaciada en versalitas para las etiquetas.
+// Criterio: cada cosa se entiende sin pasar el cursor por encima. Texto en caja
+// normal, tamaños legibles y un solo énfasis por bloque.
 
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
-import { dinero } from "../api.js";
+import { dinero, MESES } from "../api.js";
 
 const FORMATO_ENTERO = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
 
@@ -13,22 +13,9 @@ export function Cargando({ texto = "Cargando" }) {
   return <div className="cargando">{texto}</div>;
 }
 
-/** Las cuatro marcas de esquina que firman los paneles del sitio. */
-function Esquinas() {
-  return (
-    <>
-      <span className="panel__esquina tl" />
-      <span className="panel__esquina tr" />
-      <span className="panel__esquina bl" />
-      <span className="panel__esquina br" />
-    </>
-  );
-}
-
-export function Panel({ titulo, extra, esquinas = false, plano = false, className = "", style, children }) {
+export function Panel({ titulo, extra, plano = false, className = "", style, children }) {
   return (
     <section className={`panel ${plano ? "panel--plano" : ""} ${className}`.trim()} style={style}>
-      {esquinas && <Esquinas />}
       {(titulo || extra) && (
         <header className="panel__head">
           <h3>{titulo}</h3>
@@ -41,20 +28,21 @@ export function Panel({ titulo, extra, esquinas = false, plano = false, classNam
 }
 
 /**
- * Línea de contexto sobre el título, con el mismo aire que el sitio: una
- * secuencia de etiquetas en monoespaciada separadas por barras.
+ * Cabecera de página: qué es esta pantalla, su contexto y sus controles.
+ * `datos` son los hechos cortos (conteos, periodo) que acompañan al título.
  */
-export function MetaLinea({ partes = [] }) {
+export function CabeceraPagina({ titulo, detalle, datos = [], className = "", children }) {
   return (
-    <div className="metaline">
-      <span className="marcador">■</span>
-      {partes.map((parte, indice) => (
-        <span key={parte}>
-          {indice > 0 && <span className="sep" style={{ marginRight: 14 }}>/</span>}
-          <span className="mono-uppr">{parte}</span>
-        </span>
-      ))}
-    </div>
+    <header className={`cabecera-pagina ${className}`.trim()}>
+      <div className="cabecera-pagina__texto">
+        <h1>{titulo}</h1>
+        <p>
+          {datos.length > 0 && <strong>{datos.join(" · ")}</strong>}
+          {detalle && <span>{detalle}</span>}
+        </p>
+      </div>
+      {children}
+    </header>
   );
 }
 
@@ -140,7 +128,7 @@ export function NumeroAnimado({ valor, formatear, sufijo = "", duracion = 760 })
   );
 }
 
-export function Kpi({ etiqueta, valor, numero, sufijo = "", moneda = "COP", centavos, pie, tono }) {
+export function Kpi({ etiqueta, valor, numero, sufijo = "", moneda = "COP", centavos, pie, tono, destacado = false, children }) {
   const esDinero = centavos !== undefined;
   const entradaNumerica = esDinero ? centavos : numero;
   const numeroAnimable = Number(entradaNumerica);
@@ -150,8 +138,7 @@ export function Kpi({ etiqueta, valor, numero, sufijo = "", moneda = "COP", cent
   const clase = tono ?? (centavos === undefined ? "" : centavos < 0 ? "negativo" : "positivo");
 
   return (
-    <div className="kpi">
-      <Esquinas />
+    <div className={`kpi ${destacado ? "kpi--destacado" : ""}`.trim()}>
       <div className="kpi__etiqueta">{etiqueta}</div>
       <div className={`kpi__valor ${clase}`}>
         {sePuedeAnimar ? (
@@ -166,16 +153,39 @@ export function Kpi({ etiqueta, valor, numero, sufijo = "", moneda = "COP", cent
         )}
       </div>
       {pie && <div className="kpi__pie">{pie}</div>}
+      {children}
     </div>
   );
 }
 
 /** Barra de proporción bajo una cifra. Nunca es el único dato: acompaña. */
-export function Barra({ porcentaje }) {
+export function Barra({ porcentaje, color }) {
   return (
     <div className="barra">
-      <span style={{ width: `${Math.max(Math.min(porcentaje, 100), 1)}%` }} />
+      <span style={{ width: `${Math.max(Math.min(porcentaje, 100), 1)}%`, background: color }} />
     </div>
+  );
+}
+
+const TINTES = ["#ff8fc7", "#a78bfa", "#38bdf8", "#34d399", "#fbbf24", "#fb8a6b", "#2dd4bf"];
+
+/** Color estable por categoría: la misma se reconoce igual en todas las pantallas. */
+function tinte(categoria) {
+  let suma = 0;
+  for (const letra of categoria) suma = (suma * 31 + letra.codePointAt(0)) % 9973;
+  return TINTES[suma % TINTES.length];
+}
+
+export function BarraCategoria({ categoria, porcentaje }) {
+  return <Barra porcentaje={porcentaje} color={tinte(categoria)} />;
+}
+
+export function Categoria({ nombre }) {
+  return (
+    <span className="categoria">
+      <i style={{ background: tinte(nombre) }} aria-hidden="true" />
+      {nombre}
+    </span>
   );
 }
 
@@ -234,7 +244,6 @@ export function Modal({ titulo, ancho = false, alCerrar, children }) {
         aria-labelledby={tituloId}
         tabIndex={-1}
       >
-        <Esquinas />
         <div className="modal__cabecera">
           <h2 id={tituloId}>{titulo}</h2>
           <button className="icono" onClick={alCerrar} aria-label="Cerrar">
@@ -295,11 +304,6 @@ export function ConfirmarBorrado({ que, palabra = "BORRAR", alConfirmar, alCerra
   );
 }
 
-const MESES = [
-  "enero", "febrero", "marzo", "abril", "mayo", "junio",
-  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-];
-
 /** Selector de periodo (año y mes) reutilizado en varias pantallas. */
 export function SelectorPeriodo({ anio, mes, alCambiar }) {
   const mesId = useId();
@@ -311,7 +315,7 @@ export function SelectorPeriodo({ anio, mes, alCambiar }) {
     <>
       <div>
         <label htmlFor={mesId}>Mes</label>
-        <select id={mesId} value={mes} onChange={(e) => alCambiar({ anio, mes: Number(e.target.value) })}>
+        <select className="select-mes" id={mesId} value={mes} onChange={(e) => alCambiar({ anio, mes: Number(e.target.value) })}>
           {MESES.map((nombre, indice) => (
             <option key={nombre} value={indice + 1}>
               {nombre}

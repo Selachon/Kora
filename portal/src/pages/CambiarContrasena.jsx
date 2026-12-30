@@ -36,10 +36,6 @@ export default function CambiarContrasena() {
   return (
     <div className="entrada">
       <form className="entrada__caja aparece" onSubmit={enviar}>
-        <span className="panel__esquina tl" />
-        <span className="panel__esquina tr" />
-        <span className="panel__esquina bl" />
-        <span className="panel__esquina br" />
 
         <Logo className="entrada__marca" />
 
@@ -87,7 +83,6 @@ export default function CambiarContrasena() {
         <div className="acciones">
           <button className="principal" type="submit" disabled={enviando}>
             {enviando ? "Guardando…" : "Guardar y entrar"}
-            <span className="flecha">→</span>
           </button>
           <button type="button" className="discreto" onClick={salir}>
             Salir

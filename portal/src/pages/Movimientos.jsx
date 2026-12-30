@@ -1,16 +1,17 @@
 // Panel de registros: consultar, filtrar, crear, corregir y exportar.
 
 import { useState } from "react";
-import { Download, Pencil, Plus, Trash2 } from "lucide-react";
-import { api, dinero, fechaLegible } from "../api.js";
+import { ArrowDownLeft, ArrowUpRight, Download, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { api, dinero, fechaLegible, MESES } from "../api.js";
 import { useSesion } from "../sesion.js";
 import {
   Aviso,
+  CabeceraPagina,
   Campo,
   Cargando,
+  Categoria,
   ConfirmarBorrado,
   Kpi,
-  MetaLinea,
   Modal,
   SelectorEquivalencia,
   TablaVacia,
@@ -22,6 +23,7 @@ const FILTROS_VACIOS = { cuenta: "", anio: "", mes: "", sentido: "", categoria: 
 export default function Movimientos() {
   const { esPropietario } = useSesion();
   const [filtros, setFiltros] = useState(FILTROS_VACIOS);
+  const [verFiltros, setVerFiltros] = useState(false);
   const [convertirA, setConvertirA] = useState(null);
   const [editando, setEditando] = useState(null);
   const [creando, setCreando] = useState(false);
@@ -46,6 +48,11 @@ export default function Movimientos() {
   const cuentas = todo?.cuentas ?? [];
   const categorias = todo?.categorias ?? [];
 
+  // En el teléfono los filtros se pliegan: hay que avisar si alguno sigue puesto.
+  const filtrosOcultos = Object.entries(filtros).filter(
+    ([campo, valor]) => campo !== "texto" && valor !== "",
+  ).length;
+
   const cambiarFiltro = (campo) => (evento) =>
     setFiltros((previos) => ({ ...previos, [campo]: evento.target.value }));
 
@@ -57,26 +64,35 @@ export default function Movimientos() {
 
   return (
     <>
-      <MetaLinea partes={["Movimientos", datos ? `${datos.total} registros` : "cargando"]} />
-
-      <div className="cabecera-pagina">
-        <div>
-          <h1>
-            Movimientos
-          </h1>
-          <p>Todo lo que entra y sale, con su origen.</p>
-        </div>
+      <CabeceraPagina
+        titulo="Movimientos"
+        datos={datos ? [`${datos.total} registros`] : []}
+        detalle="Todo lo que entra y sale, con su origen."
+      >
         <div className="acciones">
           <button className="principal" onClick={() => setCreando(true)}>
             <Plus size={14} /> Nuevo movimiento
           </button>
           <button onClick={() => api.descargar(`/api/movimientos/export.csv?${consulta}`)}>
-            <Download size={14} /> CSV
+            <Download size={16} /> Descargar CSV
           </button>
         </div>
-      </div>
+      </CabeceraPagina>
 
-      <div className="panel filtros-panel aparece">
+      <div className={`panel filtros-panel aparece ${verFiltros ? "filtros-panel--abierto" : ""}`}>
+        <Campo etiqueta="Buscar en la descripción" className="filtro-busqueda">
+          <input value={filtros.texto} onChange={cambiarFiltro("texto")} placeholder="p. ej. Bre-B" />
+        </Campo>
+        <button
+          type="button"
+          className="filtros-panel__mas"
+          aria-expanded={verFiltros}
+          onClick={() => setVerFiltros((abiertos) => !abiertos)}
+        >
+          <SlidersHorizontal size={16} />
+          {verFiltros ? "Menos filtros" : "Más filtros"}
+          {!verFiltros && filtrosOcultos > 0 && ` (${filtrosOcultos} activos)`}
+        </button>
         <Campo etiqueta="Cuenta">
           <select value={filtros.cuenta} onChange={cambiarFiltro("cuenta")}>
             <option value="">Todas</option>
@@ -88,10 +104,17 @@ export default function Movimientos() {
           </select>
         </Campo>
         <Campo etiqueta="Año">
-          <input value={filtros.anio} onChange={cambiarFiltro("anio")} placeholder="2026" />
+          <input value={filtros.anio} onChange={cambiarFiltro("anio")} placeholder="Todos" inputMode="numeric" />
         </Campo>
         <Campo etiqueta="Mes">
-          <input value={filtros.mes} onChange={cambiarFiltro("mes")} placeholder="2" />
+          <select className="select-mes" value={filtros.mes} onChange={cambiarFiltro("mes")}>
+            <option value="">Todos</option>
+            {MESES.map((nombre, indice) => (
+              <option key={nombre} value={String(indice + 1)}>
+                {nombre}
+              </option>
+            ))}
+          </select>
         </Campo>
         <Campo etiqueta="Sentido">
           <select value={filtros.sentido} onChange={cambiarFiltro("sentido")}>
@@ -115,30 +138,32 @@ export default function Movimientos() {
           convertirA={convertirA}
           alCambiar={setConvertirA}
         />
-        <Campo etiqueta="Buscar en la descripción" className="filtro-busqueda">
-          <input value={filtros.texto} onChange={cambiarFiltro("texto")} placeholder="p. ej. Bre-B" />
-        </Campo>
-        <button onClick={() => setFiltros(FILTROS_VACIOS)}>Limpiar</button>
+        <button
+          onClick={() => setFiltros(FILTROS_VACIOS)}
+          disabled={Object.values(filtros).every((valor) => valor === "")}
+        >
+          Quitar filtros
+        </button>
       </div>
 
       {error && <Aviso tipo="error">{error}</Aviso>}
 
       {datos && (
         <>
-          <div className="rejilla aparece" style={{ marginBottom: 16 }}>
-            <Kpi etiqueta="Ingresos · filtrado" centavos={datos.totales.ingresos} />
-            <Kpi etiqueta="Gastos · filtrado" centavos={datos.totales.gastos} />
-            <Kpi etiqueta="Neto · filtrado" centavos={datos.totales.neto} />
+          <div className="kpis aparece">
+            <Kpi etiqueta="Ingresos de esta vista" centavos={datos.totales.ingresos} />
+            <Kpi etiqueta="Gastos de esta vista" centavos={datos.totales.gastos} />
+            <Kpi etiqueta="Neto de esta vista" centavos={datos.totales.neto} />
           </div>
 
           {!filtros.cuenta && (
-            <p className="tenue" style={{ marginTop: -8, marginBottom: 14 }}>
+            <p className="tenue">
               Los totales suman todas las cuentas visibles. Filtra por una cuenta si mezclas
               pesos y dólares.
             </p>
           )}
           {datos.convertidoA && (
-            <p className="tenue" style={{ marginTop: -8, marginBottom: 14 }}>
+            <p className="tenue">
               La columna «En {datos.convertidoA}» es una equivalencia calculada con la TRM oficial
               del día de cada movimiento. Lo registrado no cambia de moneda.
             </p>
@@ -150,7 +175,7 @@ export default function Movimientos() {
         <Cargando />
       ) : (
         <div className="tabla-envoltura aparece">
-          <table>
+          <table className="tabla-apilable">
             <thead>
               <tr>
                 <th>Fecha</th>
@@ -169,24 +194,34 @@ export default function Movimientos() {
               ) : (
                 datos.movimientos.map((movimiento) => (
                   <tr key={movimiento.id}>
-                    <td className="cifra">{fechaLegible(movimiento.fecha)}</td>
-                    <td>
-                      {movimiento.descripcion}
-                      {movimiento.notas && <div className="tenue">{movimiento.notas}</div>}
+                    <td className="cifra celda-dato">{fechaLegible(movimiento.fecha)}</td>
+                    <td className="celda-titulo">
+                      <div className="movimiento">
+                        <span
+                          className={`movimiento__sentido ${movimiento.centavos < 0 ? "negativo" : "positivo"}`}
+                          aria-hidden="true"
+                        >
+                          {movimiento.centavos < 0 ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />}
+                        </span>
+                        <div>
+                          {movimiento.descripcion}
+                          {movimiento.notas && <div className="tenue">{movimiento.notas}</div>}
+                        </div>
+                      </div>
                     </td>
-                    <td>
+                    <td className="celda-dato">
                       {movimiento.categoria ? (
-                        <span className="etiqueta">{movimiento.categoria}</span>
+                        <Categoria nombre={movimiento.categoria} />
                       ) : (
                         <span className="tenue">sin categoría</span>
                       )}
                     </td>
-                    <td className="tenue">{movimiento.cuenta}</td>
-                    <td className={`num ${movimiento.centavos < 0 ? "negativo" : "positivo"}`}>
+                    <td className="tenue celda-dato">{movimiento.cuenta}</td>
+                    <td className={`num celda-valor ${movimiento.centavos < 0 ? "negativo" : "positivo"}`}>
                       {dinero(movimiento.centavos, movimiento.moneda)}
                     </td>
                     {datos.convertidoA && (
-                      <td className="num tenue">
+                      <td className="num tenue celda-dato" data-etiqueta={`En ${datos.convertidoA}`}>
                         {movimiento.centavosConvertidos === undefined ||
                         movimiento.centavosConvertidos === null ? (
                           "—"
@@ -202,12 +237,13 @@ export default function Movimientos() {
                         )}
                       </td>
                     )}
-                    <td className="tenue">{movimiento.origen}</td>
-                    <td>
-                      <div style={{ display: "flex", gap: 2 }}>
+                    <td className="tenue celda-dato">{movimiento.origen}</td>
+                    <td className="celda-acciones celda-acciones--breve">
+                      <div className="acciones-fila">
                         <button
                           className="icono"
                           onClick={() => setEditando(movimiento)}
+                          title="Editar"
                           aria-label="Editar"
                         >
                           <Pencil size={13} />
@@ -216,6 +252,7 @@ export default function Movimientos() {
                           <button
                             className="icono"
                             onClick={() => setBorrando(movimiento)}
+                            title="Borrar"
                             aria-label="Borrar"
                           >
                             <Trash2 size={13} />

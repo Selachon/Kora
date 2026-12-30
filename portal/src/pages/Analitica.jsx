@@ -18,9 +18,9 @@ import { api, dinero, fechaLegible, nombreMes } from "../api.js";
 import {
   Aviso,
   Barra,
+  CabeceraPagina,
   Cargando,
   Kpi,
-  MetaLinea,
   Panel,
   SelectorMoneda,
   SelectorPeriodo,
@@ -137,22 +137,11 @@ export default function Analitica() {
 
   return (
     <>
-      <MetaLinea
-        partes={[
-          "Analítica",
-          `${nombreMes(datos.periodo.mes)} ${datos.periodo.anio}`,
-          moneda,
-          `${rango} meses`,
-        ]}
-      />
-
-      <div className="cabecera-pagina">
-        <div>
-          <h1>
-            Lectura <em>financiera</em>
-          </h1>
-          <p>Tendencias, composición del gasto y ritmo del periodo.</p>
-        </div>
+      <CabeceraPagina
+        titulo={<>Lectura <em>financiera</em></>}
+        datos={[`${nombreMes(datos.periodo.mes)} ${datos.periodo.anio}`]}
+        detalle="Tendencias, composición del gasto y ritmo del periodo."
+      >
         <div className="analitica-controles">
           <div className="segmentado" role="group" aria-label="Rango del análisis">
             {[6, 12].map((meses) => (
@@ -166,7 +155,7 @@ export default function Analitica() {
               </button>
             ))}
           </div>
-          <div className="filtros" style={{ margin: 0 }}>
+          <div className="filtros">
             <SelectorPeriodo
               anio={datos.periodo.anio}
               mes={datos.periodo.mes}
@@ -181,9 +170,9 @@ export default function Analitica() {
             />
           </div>
         </div>
-      </div>
+      </CabeceraPagina>
 
-      <div className="rejilla analitica-kpis aparece">
+      <div className="kpis aparece">
         <Kpi
           etiqueta="Balance del periodo"
           centavos={mesSeleccionado.netoCentavos}
@@ -214,7 +203,6 @@ export default function Analitica() {
 
       <div className="analitica-grid aparece">
         <Panel
-          esquinas
           className="analitica-grid__flujo"
           titulo="Flujo de caja"
           extra={<LeyendaFlujo />}
@@ -227,8 +215,8 @@ export default function Analitica() {
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={serieMensual} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="var(--hair)" vertical={false} />
-                <XAxis dataKey="etiqueta" tickLine={false} axisLine={false} tick={{ fill: "var(--ink-3)", fontSize: 10 }} />
-                <YAxis tickFormatter={abreviar} tickLine={false} axisLine={false} width={66} tick={{ fill: "var(--ink-3)", fontSize: 10 }} />
+                <XAxis dataKey="etiqueta" tickLine={false} axisLine={false} tick={{ fill: "var(--ink-3)", fontSize: 12 }} />
+                <YAxis tickFormatter={abreviar} tickLine={false} axisLine={false} width={66} tick={{ fill: "var(--ink-3)", fontSize: 12 }} />
                 <ReferenceLine y={0} stroke="var(--hair-strong)" />
                 <Tooltip
                   cursor={{ fill: "var(--accent-soft)" }}
@@ -264,10 +252,9 @@ export default function Analitica() {
         </Panel>
 
         <Panel
-          esquinas
           className="analitica-grid__categorias"
           titulo="Composición del gasto"
-          extra={<span className="mono-uppr">{categorias.length} categorías</span>}
+          extra={<span className="apunte">{categorias.length} categorías</span>}
         >
           {categoriasGrafico.length === 0 ? (
             <SinDatos>Sin gastos en este periodo.</SinDatos>
@@ -319,10 +306,9 @@ export default function Analitica() {
       </div>
 
       <Panel
-        esquinas
         className="aparece analitica-diaria"
         titulo={`Ritmo diario · ${nombreMes(datos.periodo.mes)}`}
-        extra={<span className="mono-uppr">acumulado del mes</span>}
+        extra={<span className="apunte">acumulado del mes</span>}
       >
         {!hayActividad ? (
           <SinDatos>Este mes todavía no tiene movimientos.</SinDatos>
@@ -335,8 +321,8 @@ export default function Analitica() {
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={serieDiaria} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="var(--hair)" vertical={false} />
-                <XAxis dataKey="dia" tickLine={false} axisLine={false} interval={4} tick={{ fill: "var(--ink-3)", fontSize: 10 }} />
-                <YAxis tickFormatter={abreviar} tickLine={false} axisLine={false} width={66} tick={{ fill: "var(--ink-3)", fontSize: 10 }} />
+                <XAxis dataKey="dia" tickLine={false} axisLine={false} interval={4} tick={{ fill: "var(--ink-3)", fontSize: 12 }} />
+                <YAxis tickFormatter={abreviar} tickLine={false} axisLine={false} width={66} tick={{ fill: "var(--ink-3)", fontSize: 12 }} />
                 <ReferenceLine y={0} stroke="var(--hair-strong)" />
                 <Tooltip
                   cursor={{ fill: "var(--accent-soft)" }}
@@ -362,7 +348,7 @@ export default function Analitica() {
       </Panel>
 
       <div className="rejilla analitica-senales aparece">
-        <Panel esquinas titulo="Lecturas del periodo">
+        <Panel titulo="Lecturas del periodo">
           <div className="senales-lista">
             {indicadores.proyeccionGastosCentavos !== null && (
               <div className="senal">
@@ -394,7 +380,7 @@ export default function Analitica() {
           </div>
         </Panel>
 
-        <Panel esquinas titulo={`Extremos de los últimos ${rango} meses`}>
+        <Panel titulo={`Extremos de los últimos ${rango} meses`}>
           <div className="senales-lista">
             {indicadores.mejorMes && (
               <div className="senal">
@@ -423,7 +409,7 @@ export default function Analitica() {
           </div>
         </Panel>
 
-        <Panel esquinas titulo="Categorías principales">
+        <Panel titulo="Categorías principales">
           {categorias.length === 0 ? (
             <p className="tenue">Sin gastos para comparar.</p>
           ) : (

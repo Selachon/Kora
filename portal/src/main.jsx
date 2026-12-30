@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import Fondo from "./components/Fondo.jsx";
 import App from "./App.jsx";
 import { ProveedorSesion } from "./auth.jsx";
 import { aplicarTema, temaInicial } from "./tema.js";
@@ -13,6 +14,7 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <ProveedorSesion>
+        <Fondo />
         <App />
       </ProveedorSesion>
     </BrowserRouter>

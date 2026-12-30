@@ -5,10 +5,10 @@ import { Link } from "react-router-dom";
 import { api, dinero, nombreMes } from "../api.js";
 import {
   Aviso,
-  Barra,
+  BarraCategoria,
+  CabeceraPagina,
   Cargando,
   Kpi,
-  MetaLinea,
   NumeroAnimado,
   Panel,
   SelectorMoneda,
@@ -44,29 +44,21 @@ export default function Resumen() {
 
   return (
     <>
-      <MetaLinea partes={["Resumen", `${nombreMes(periodo.mes)} ${periodo.anio}`, moneda]} />
-
-      <div className="cabecera-pagina">
-        <div>
-          <h1>
-            {nombreMes(periodo.mes)} de <em>{periodo.anio}</em>
-          </h1>
-          <p>
-            {totales.movimientos} movimiento(s) registrados · {totales.periodo.dias} días
-          </p>
-        </div>
-        <div className="filtros" style={{ margin: 0 }}>
+      <CabeceraPagina
+        titulo={<>{nombreMes(periodo.mes)} de <em>{periodo.anio}</em></>}
+        detalle={`${totales.movimientos} movimiento(s) registrados · ${totales.periodo.dias} días`}
+      >
+        <div className="filtros">
           <SelectorPeriodo {...periodo} alCambiar={setPeriodo} />
           <SelectorMoneda moneda={moneda} alCambiar={setMoneda} />
         </div>
-      </div>
+      </CabeceraPagina>
 
       {datos.descuadre && <Aviso tipo="atencion">{datos.descuadre.mensaje}</Aviso>}
 
-      <div className="rejilla aparece" style={{ marginBottom: 22 }}>
-        <Kpi etiqueta="Ingresos" centavos={totales.ingresosCentavos} moneda={moneda} />
-        <Kpi etiqueta="Gastos" centavos={totales.gastosCentavos} moneda={moneda} />
+      <div className="kpis kpis--principal aparece">
         <Kpi
+          destacado
           etiqueta="Total del mes"
           centavos={totales.totalCentavos}
           moneda={moneda}
@@ -75,7 +67,11 @@ export default function Resumen() {
               ? `${variacion > 0 ? "+" : ""}${variacion}% respecto a ${nombreMes(comparativa.periodo.mes)}`
               : undefined
           }
-        />
+        >
+          <Flujo ingresos={totales.ingresosCentavos} gastos={totales.gastosCentavos} />
+        </Kpi>
+        <Kpi etiqueta="Ingresos" centavos={totales.ingresosCentavos} moneda={moneda} />
+        <Kpi etiqueta="Gastos" centavos={totales.gastosCentavos} moneda={moneda} />
         <Kpi
           etiqueta="Promedio diario libre"
           centavos={totales.promedioDiarioCentavos}
@@ -84,22 +80,14 @@ export default function Resumen() {
         />
       </div>
 
-      <div
-        className="rejilla aparece"
-        style={{ gridTemplateColumns: "repeat(auto-fit, minmax(330px, 1fr))" }}
-      >
-        <PanelCategorias titulo="Gastos por categoría" filas={totales.gastos} moneda={moneda} />
-        <PanelCategorias titulo="Ingresos por categoría" filas={totales.ingresos} moneda={moneda} />
-      </div>
-
-      <div className="rejilla aparece" style={{ marginTop: 22 }}>
+      <div className="rejilla aparece bloque">
         {presupuesto?.resumen && (
           <Panel
-            esquinas
+           
             titulo="Presupuesto del mes"
             extra={
-              <Link to="/finanzas/presupuesto" className="mono-uppr">
-                ver →
+              <Link to="/finanzas/presupuesto" className="enlace">
+                Ver presupuesto
               </Link>
             }
           >
@@ -118,11 +106,11 @@ export default function Resumen() {
 
         {deudas?.resumen && (
           <Panel
-            esquinas
+           
             titulo="Deudas"
             extra={
-              <Link to="/finanzas/deudas" className="mono-uppr">
-                ver →
+              <Link to="/finanzas/deudas" className="enlace">
+                Ver deudas
               </Link>
             }
           >
@@ -145,11 +133,11 @@ export default function Resumen() {
         )}
 
         <Panel
-          esquinas
+         
           titulo="Extractos del mes"
           extra={
-            <Link to="/finanzas/importar" className="mono-uppr">
-              subir →
+            <Link to="/finanzas/importar" className="enlace">
+              Subir extracto
             </Link>
           }
         >
@@ -169,7 +157,7 @@ export default function Resumen() {
                         className="discreto"
                         onClick={() => api.descargar(`/api/extractos/${extracto.id}/archivo`)}
                       >
-                        abrir
+                        Abrir
                       </button>
                     </td>
                   </tr>
@@ -179,7 +167,27 @@ export default function Resumen() {
           )}
         </Panel>
       </div>
+
+      <div className="rejilla rejilla--ancha aparece bloque">
+        <PanelCategorias titulo="Gastos por categoría" filas={totales.gastos} moneda={moneda} />
+        <PanelCategorias titulo="Ingresos por categoría" filas={totales.ingresos} moneda={moneda} />
+      </div>
     </>
+  );
+}
+
+/** Qué parte de lo que entró ya salió. */
+function Flujo({ ingresos, gastos }) {
+  if (ingresos <= 0) return null;
+  const porcentaje = Math.round((Math.abs(gastos) / ingresos) * 100);
+
+  return (
+    <div className="flujo">
+      <div className="flujo__pista">
+        <span style={{ width: `${Math.min(porcentaje, 100)}%` }} />
+      </div>
+      <small>Los gastos son el {porcentaje}% de los ingresos</small>
+    </div>
   );
 }
 
@@ -187,7 +195,7 @@ function PanelCategorias({ titulo, filas, moneda }) {
   const total = filas.reduce((suma, fila) => suma + Math.abs(fila.centavos), 0);
 
   return (
-    <Panel esquinas titulo={titulo} extra={<span className="mono-uppr">{filas.length} categorías</span>}>
+    <Panel titulo={titulo} extra={<span className="apunte">{filas.length} categorías</span>}>
       {filas.length === 0 ? (
         <p className="tenue">Sin movimientos.</p>
       ) : (
@@ -199,7 +207,7 @@ function PanelCategorias({ titulo, filas, moneda }) {
                 <tr key={fila.categoria}>
                   <td>
                     {fila.categoria}
-                    <Barra porcentaje={porcentaje} />
+                    <BarraCategoria categoria={fila.categoria} porcentaje={porcentaje} />
                   </td>
                   <td className="num">
                     {dinero(fila.centavos, moneda)}
