@@ -192,16 +192,25 @@ export function Categoria({ nombre }) {
 export function Modal({ titulo, ancho = false, alCerrar, children }) {
   const tituloId = useId();
   const modalRef = useRef(null);
+  // Se lee antes de pintar: un campo con autoFocus lo cambia al montarse.
+  const [focoAnterior] = useState(() => document.activeElement);
+
+  // `alCerrar` suele ser una función nueva en cada render. Si el efecto del foco
+  // dependiera de ella, cualquier render de la página se lo quitaría al campo
+  // en uso, y en el teléfono eso esconde el teclado nada más abrirse.
+  const alCerrarRef = useRef(alCerrar);
+  useEffect(() => {
+    alCerrarRef.current = alCerrar;
+  });
 
   useEffect(() => {
-    const focoAnterior = document.activeElement;
     const modal = modalRef.current;
     const enfocables = () => [...modal.querySelectorAll(
       'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
     )];
 
     const alPulsar = (evento) => {
-      if (evento.key === "Escape") alCerrar();
+      if (evento.key === "Escape") alCerrarRef.current();
       if (evento.key !== "Tab") return;
 
       const elementos = enfocables();
@@ -223,16 +232,14 @@ export function Modal({ titulo, ancho = false, alCerrar, children }) {
     };
 
     window.addEventListener("keydown", alPulsar);
-    requestAnimationFrame(() => {
-      const preferido = modal.querySelector("[autofocus]") ?? enfocables()[0] ?? modal;
-      preferido.focus();
-    });
+    // Si un campo ya tomó el foco con autoFocus, se respeta.
+    if (!modal.contains(document.activeElement)) (enfocables()[0] ?? modal).focus();
 
     return () => {
       window.removeEventListener("keydown", alPulsar);
       if (focoAnterior instanceof HTMLElement) focoAnterior.focus();
     };
-  }, [alCerrar]);
+  }, [focoAnterior]);
 
   return (
     <div className="modal-fondo" onMouseDown={(e) => e.target === e.currentTarget && alCerrar()}>

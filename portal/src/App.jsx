@@ -112,7 +112,13 @@ function useIndicador(ruta) {
 
     const medir = () => {
       const activo = menu.querySelector(".nav-enlace.activo");
-      setMarca(activo ? { top: activo.offsetTop, height: activo.offsetHeight } : null);
+      const top = activo?.offsetTop;
+      const height = activo?.offsetHeight;
+      // Sin cambios no se redibuja: abrir el teclado del teléfono también
+      // redimensiona el menú.
+      setMarca((previa) =>
+        !activo ? null : previa?.top === top && previa.height === height ? previa : { top, height },
+      );
     };
 
     medir();
